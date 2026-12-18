@@ -7,3 +7,5 @@ archives/
 *.zip
 *.tgz
 *.ipk
+# mndw-next checks mndw out here; keep it out of this repository's dprint scan.
+mndw-source/

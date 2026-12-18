@@ -1,0 +1,22 @@
+name: mndw-next
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      mndw_ref:
+        description: Git ref in Eralde/mndw to test against its npm tarballs
+        required: true
+        default: master
+        type: string
+
+permissions: {}
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+    with:
+      mndw_ref: ${{ inputs.mndw_ref || 'master' }}
+    permissions:
+      contents: read

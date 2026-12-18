@@ -2,8 +2,19 @@ name: CI
 
 on:
   push:
+    branches:
+      - master
   pull_request:
+    branches:
+      - master
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      mndw_ref:
+        description: Git ref in Eralde/mndw to test against its npm tarballs
+        required: false
+        type: string
+        default: ''
 
 permissions: {}
 
@@ -16,6 +27,15 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v6
+
+      - name: Checkout mndw ref
+        if: ${{ inputs.mndw_ref != '' }}
+        uses: actions/checkout@v6
+        with:
+          repository: Eralde/mndw
+          ref: ${{ inputs.mndw_ref }}
+          path: mndw-source
+          persist-credentials: false
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -34,8 +54,27 @@ jobs:
           go-version: '1.26'
           cache-dependency-path: '**/go.sum'
 
-      - name: Install dependencies
+      - name: Install mndw dependencies
+        if: ${{ inputs.mndw_ref != '' }}
+        working-directory: mndw-source
         run: pnpm install --frozen-lockfile
+
+      - name: Pack mndw npm packages
+        if: ${{ inputs.mndw_ref != '' }}
+        working-directory: mndw-source
+        run: pnpm pack-npm
+
+      - name: Write temporary mndw package overrides
+        if: ${{ inputs.mndw_ref != '' }}
+        run: node scripts/write-mndw-overrides.mjs mndw-source/out/npm/tarballs
+
+      - name: Install dependencies
+        if: ${{ inputs.mndw_ref == '' }}
+        run: pnpm install --frozen-lockfile
+
+      - name: Install dependencies with mndw tarballs
+        if: ${{ inputs.mndw_ref != '' }}
+        run: pnpm install --no-frozen-lockfile
 
       - name: Check formatting and lint
         run: pnpm lint
@@ -60,6 +99,14 @@ jobs:
 
       - name: Build all router archives
         run: node scripts/archives.mjs
+
+      - name: Upload router archives
+        uses: actions/upload-artifact@v4
+        with:
+          name: router-archives
+          path: archives/*.zip
+          if-no-files-found: error
+          retention-days: 1
 
   busybox:
     runs-on: ubuntu-latest

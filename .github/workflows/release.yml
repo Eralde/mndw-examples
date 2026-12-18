@@ -1,0 +1,39 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'mndw-*'
+
+permissions: {}
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  release:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download router archives
+        uses: actions/download-artifact@v4
+        with:
+          name: router-archives
+          path: archives
+
+      - name: Require all twelve plugin archives
+        run: |
+          set -eu
+          count="$(find archives -maxdepth 1 -type f -name '*.zip' | wc -l)"
+          test "$count" -eq 12
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" archives/*.zip --title "$GITHUB_REF_NAME" --generate-notes
