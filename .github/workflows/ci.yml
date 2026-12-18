@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache-dependency-path: '**/go.sum'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check formatting and lint
+        run: pnpm lint
+
+      - name: Test every plugin
+        run: pnpm test
+
+      - name: Test every Go backend
+        run: |
+          set -eu
+          for backend in plugins/*/backend; do
+            echo "==> $backend"
+            (cd "$backend" && GOWORK=off go test ./...)
+          done
+
+      - name: Validate every plugin
+        run: |
+          set -eu
+          for plugin in ping-widget device-traffic-widget iperf-widget smart-page; do
+            pnpm exec mndw validate "plugins/$plugin"
+          done
+
+      - name: Build all router archives
+        run: node scripts/archives.mjs
+
+  busybox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+
+      - name: Test plugin backends under BusyBox ash
+        run: >-
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/src" -w /src
+          golang:1.26-alpine sh -c 'set -eu; for b in plugins/*/backend; do (cd "$b" && GOWORK=off go test ./...); done'

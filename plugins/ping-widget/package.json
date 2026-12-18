@@ -1,0 +1,28 @@
+{
+  "name": "ping-widget",
+  "version": "1.1.2",
+  "private": true,
+  "type": "module",
+  "mndw": {
+    "backendBuildScript": "build-backend",
+    "backend": {
+      "binaryName": "ping-util",
+      "entryPackage": "./cmd/ping-util"
+    }
+  },
+  "scripts": {
+    "build-backend": "mndw build-backend",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@mndw/cli": "^0.6.1",
+    "@mndw/sdk": "^0.6.1",
+    "@mndw/ui": "^0.6.1",
+    "@sveltejs/vite-plugin-svelte": "^5.1.1",
+    "@types/node": "^22.19.15",
+    "happy-dom": "^20.11.1",
+    "svelte": "^5.56.8",
+    "vite": "^6.4.3",
+    "vitest": "^3.2.7"
+  }
+}

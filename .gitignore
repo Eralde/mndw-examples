@@ -1,0 +1,9 @@
+node_modules/
+dist/
+**/dist/
+.cache/
+.eslintcache
+archives/
+*.zip
+*.tgz
+*.ipk
