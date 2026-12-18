@@ -48,12 +48,14 @@ func TestSocketCloseStops(t *testing.T) {
 
 	defer second.CloseNow()
 
-	for {
-		writeMessage(t, second, request)
+	writeMessage(t, second, request)
 
+	for {
 		message := readMessage(t, second)
 
 		if message["type"] == "error" && message["code"] == "busy" {
+			writeMessage(t, second, request)
+
 			continue
 		}
 
