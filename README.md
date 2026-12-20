@@ -1,10 +1,11 @@
 # mndw examples
 
 Standalone examples for plugins that run on [mndw](https://github.com/Eralde/mndw). This repository targets the released
-mndw `0.6.1` packages. Each plugin declares `@mndw/sdk`, `@mndw/ui`, and, where needed, `@mndw/cli` as `^0.6.1`.
+mndw `0.7.0` packages. Each plugin declares `@mndw/sdk`, `@mndw/ui`, and, where needed, `@mndw/cli` as `^0.7.0`.
 
-Each mndw minor version gets a release of the plugin archives tagged `mndw-<major>.<minor>`: the first is `mndw-0.6`,
-for every mndw `0.6.x`. A later release for the same mndw minor adds `-r2`, `-r3`, ...: `mndw-0.6-r2` rebuilds the
+Each mndw minor version gets a release of the plugin archives tagged `mndw-<major>.<minor>`: the current one is
+`mndw-0.7`, for every mndw `0.7.x` (the first release was `mndw-0.6`). A later release for the same mndw minor adds
+`-r2`, `-r3`, ...: `mndw-0.7-r2` rebuilds the
 archives after an mndw patch release that fixes SDK code the plugins carry (`@mndw/sdk` is bundled into each archive,
 while `@mndw/ui` and the other shared packages come from the router's mndw), or after a fix in the examples
 themselves. The tag never names an mndw patch version.

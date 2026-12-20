@@ -5,7 +5,6 @@ import {mndwSvelteWarningFilter} from '@mndw/sdk/svelte';
 export default defineMndwVitestProject({
   environment: 'happy-dom',
   setupFiles: ['./vitest.setup.ts'],
-  extraTest: {server: {deps: {inline: ['@mndw/ui']}}},
   resolve: {conditions: ['browser']},
   plugins: [svelte({hot: false, compilerOptions: {warningFilter: mndwSvelteWarningFilter}})],
 });

@@ -15,9 +15,9 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@mndw/cli": "^0.6.1",
-    "@mndw/sdk": "^0.6.1",
-    "@mndw/ui": "^0.6.1",
+    "@mndw/cli": "^0.7.0",
+    "@mndw/sdk": "^0.7.0",
+    "@mndw/ui": "^0.7.0",
     "@sveltejs/vite-plugin-svelte": "^5.1.1",
     "@types/node": "^22.19.15",
     "happy-dom": "^20.11.1",
