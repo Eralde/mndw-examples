@@ -1,0 +1,28 @@
+{
+  "name": "device-backup",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "mndw": {
+    "backendBuildScript": "build-backend",
+    "backend": {
+      "binaryName": "device-backup",
+      "entryPackage": "./cmd/device-backup"
+    }
+  },
+  "scripts": {
+    "build-backend": "mndw build-backend",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@mndw/cli": "^0.7.0",
+    "@mndw/sdk": "^0.7.0",
+    "@mndw/ui": "^0.7.0",
+    "@sveltejs/vite-plugin-svelte": "^5.1.1",
+    "@types/node": "^22.19.15",
+    "happy-dom": "^20.11.1",
+    "svelte": "^5.56.8",
+    "vite": "^6.4.3",
+    "vitest": "^3.2.7"
+  }
+}

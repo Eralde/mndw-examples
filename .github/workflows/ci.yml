@@ -93,7 +93,7 @@ jobs:
       - name: Validate every plugin
         run: |
           set -eu
-          for plugin in ping-widget device-traffic-widget iperf-widget smart-page; do
+          for plugin in ping-widget device-traffic-widget iperf-widget smart-page device-backup; do
             pnpm exec mndw validate "plugins/$plugin"
           done
 

@@ -5,7 +5,7 @@ import {resolve} from 'node:path';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const archiveDir = resolve(root, 'archives');
-const plugins = ['ping-widget', 'device-traffic-widget', 'iperf-widget', 'smart-page'];
+const plugins = ['ping-widget', 'device-traffic-widget', 'iperf-widget', 'smart-page', 'device-backup'];
 const targets = ['aarch64', 'mips', 'mipsel'];
 
 mkdirSync(archiveDir, {recursive: true});
