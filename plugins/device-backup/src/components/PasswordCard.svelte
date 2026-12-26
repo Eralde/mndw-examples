@@ -32,7 +32,7 @@ async function change(): Promise<void> {
 
 {#if password !== null}
   <section
-    class="mndw-card password"
+    class="card password"
     aria-labelledby="password-title"
     data-testid="password-card"
     data-state={password}

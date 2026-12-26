@@ -46,7 +46,7 @@ let lastAnnouncement = Number.NEGATIVE_INFINITY;
 const label = (key: string, values?: Record<string, unknown>): string => $translator.t(key, values);
 // Keep tile metadata synchronized with locale changes.
 $effect(() => {
-  ctx.setTileTitle($translator.t('title'));
+  ctx.tile.setTitle($translator.t('title'));
 });
 const selectedServer = $derived(
   SERVERS.find((candidate) => candidate.id === settings.serverId),

@@ -1262,14 +1262,15 @@ describe('the status in the header', () => {
     expect(starting.has('header-status')).toBe(false);
   });
 
-  it('is in the page header, next to the title, whichever tab is open', async () => {
+  it('is in the header slot after the host title, whichever tab is open', async () => {
     const page = open();
 
     await vi.waitFor(() => expect(page.has('header-status')).toBe(true));
 
-    const chipRoot = page.q('header-status').closest('mndw-tooltip') ?? page.q('header-status');
-
-    expect(chipRoot.previousElementSibling?.localName).toBe('h1');
+    // The host page frame draws the title and the slot; the page itself draws neither.
+    expect(page.host.querySelector('h1')).toBeNull();
+    expect(page.host.querySelector('[data-testid="header-status"]')).toBeNull();
+    expect(page.fixture.page.slots.afterTitle?.contains(page.q('header-status'))).toBe(true);
 
     await openTab(page, 'settings');
 
@@ -1389,7 +1390,7 @@ describe('the destination', () => {
     await ready(page);
     await vi.waitFor(() => expect(page.has('no-disk')).toBe(true));
 
-    expect(text(page, 'no-disk')).toContain('No external disk');
+    expect((page.q('no-disk') as HTMLElement & {heading: string}).heading).toBe('No external disk');
     expect((page.q('schedule-switch') as MndwSwitch).disabled).toBe(true);
     expect(text(page, 'no-disk-note')).toBe('Choose a disk to make backups and send them to the cloud.');
 
@@ -3734,7 +3735,7 @@ describe('the cloud', () => {
 
       expect(sendState(page)).toEqual({disabled: true, reason});
       expect(text(page, 'send-blocked')).toBe(sentence);
-      expect(page.q('send-blocked').querySelector('.mndw-spinner')).toBeNull();
+      expect(page.q('send-blocked').querySelector('mndw-spinner')).toBeNull();
     });
 
     it('is off and says the newest copy is being sent, with a spinner and the progress', async () => {
@@ -3747,9 +3748,9 @@ describe('the cloud', () => {
       await vi.waitFor(() => expect(page.has('send-blocked')).toBe(true));
 
       expect(sendState(page)).toEqual({disabled: true, reason: 'cloud-sending'});
-      expect(text(page, 'send-blocked')).toContain('Sending to the cloud…');
+      expect(page.q('send-blocked').querySelector<HTMLElement & {label: string}>('mndw-spinner')?.label)
+        .toBe('Sending to the cloud…');
       expect(text(page, 'send-progress')).toBe('4.1 kB of 8.2 kB');
-      expect(page.q('send-blocked').querySelector('.mndw-spinner')).not.toBeNull();
     });
 
     it('says when a copy goes to the cloud: not on a schedule that is off, not without a disk', async () => {

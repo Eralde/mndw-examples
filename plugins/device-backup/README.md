@@ -34,9 +34,14 @@ did not succeed. The next scheduled time follows when one exists. **Back up now*
 the page: it is off, with the reason shown, when the page would refuse, and a line replaces it while a backup runs. **Go
 to copies** opens the page. The tile reads the same status endpoint as the page.
 
-A line under the backup time tells the state of the cloud copy: **off**, **nothing sent yet**, **sending**, **sent**
-with the time of the last send, or **not sent** with the time of the failed try (or of the next try, when one is
-waiting). It is red after a failure and yellow while a retry waits. The reason for a failure is on the page.
+The state of the cloud copy sits in the tile's header, next to the title, through `context.tile.useHeaderSlot()`: a
+status dot with a short label: **Cloud: off**, **nothing sent**, **sending**, **sent**, **not sent** (red) or
+**retrying** (yellow). For a send or a try with a time, hovering or focusing the label (or tapping it) shows the
+sentence with the time of the last send, of the failed try, or of the next try. The header row is one line high and
+clips what does not fit, so the label is short. The reason for a failure is on the page.
+
+The header slot and the tile actions exclude each other for one mount: this tile has no header actions, so it can use
+the slot. The code is in `src/tile/CloudChip.svelte` and `src/tile/BackupTile.svelte`.
 
 ## Moving from `device-backup-page`
 
@@ -263,7 +268,7 @@ goes out as a fresh first try.
   names the step, the server's answer and the next try.
 - The list of copies marks each copy that is in the cloud with the badge **In the cloud**; its tooltip (the `title`)
   gives the time it was sent.
-- The status chip next to the title becomes a **Warning**, "The last copy did not reach the cloud", when the last
+- The status chip after the title becomes a **Warning**, "The last copy did not reach the cloud", when the last
   send failed, no retry is waiting and no error applies (an error of the backup itself shows instead). It goes away
   after the next good send, or when you turn the cloud off.
 - The page shows each failure as a sentence. The codes behind them:
@@ -360,7 +365,8 @@ run looks at it first.
 
 ### The page itself
 
-Next to the title the page shows one status chip, read at a glance on both tabs:
+The host's page frame draws the title (the plugin's label). The page puts one status chip right after it, in the header
+slot `context.page.useHeaderSlot('after-title')`, read at a glance on both tabs:
 
 | Chip                      | When                                                                                       |
 | ------------------------- | ------------------------------------------------------------------------------------------ |

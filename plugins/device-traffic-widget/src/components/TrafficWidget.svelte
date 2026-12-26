@@ -68,7 +68,7 @@ $effect(() => {
   const name = hosts.find((h) => h.mac === selectedMac)?.name || selectedMac;
 
   if (ctx.kind === 'widget') {
-    ctx.setTileTitle(name || t('title'));
+    ctx.tile.setTitle(name || t('title'));
   }
 });
 

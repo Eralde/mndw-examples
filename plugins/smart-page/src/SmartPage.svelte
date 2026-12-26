@@ -187,7 +187,6 @@ onMount(() => {
   class="page"
   bind:this={page}
 >
-  <h1>{$translator.t('title')}</h1>
   <PageNotice
     {notice}
     i18n={$translator}
@@ -273,15 +272,8 @@ onMount(() => {
   display: grid;
   gap: var(--mndw-space-5);
   max-width: 80rem;
-  margin: 0 auto;
-  padding: var(--mndw-space-4);
   color: var(--mndw-text);
   font: var(--mndw-type-body);
-}
-
-h1 {
-  margin: 0;
-  font: var(--mndw-type-heading-1);
 }
 
 .layout {

@@ -207,38 +207,51 @@ describe('device-backup dashboard tile', () => {
   });
 
   it.each([
-    ['off', 'status-ok', undefined, 'Cloud copy: off', 'muted'],
-    ['on with nothing sent', 'status-cloud-s3', undefined, 'Cloud copy: nothing sent yet', 'muted'],
-    ['sending', 'status-cloud-uploading', undefined, 'Cloud copy: sending', 'muted'],
+    ['off', 'status-ok', undefined, 'Cloud: off', 'neutral', null],
+    ['on with nothing sent', 'status-cloud-s3', undefined, 'Cloud: nothing sent', 'neutral', null],
+    ['sending', 'status-cloud-uploading', undefined, 'Cloud: sending', 'info', null],
     [
       'sent',
       'status-cloud-sent',
       (body: any) => {
         body.cloud.last = {name: 'copy', ok: true, at: '2026-12-13T03:31:00Z'};
       },
+      'Cloud: sent',
+      'success',
       'Cloud copy: sent Dec 13, 2026, 03:31',
-      'muted',
     ],
-    ['failed', 'status-cloud-failed', undefined, 'Cloud copy: not sent, Dec 13, 2026, 12:15', 'error'],
+    [
+      'failed',
+      'status-cloud-failed',
+      undefined,
+      'Cloud: not sent',
+      'danger',
+      'Cloud copy: not sent, Dec 13, 2026, 12:15',
+    ],
     [
       'waiting for a retry',
       'status-cloud-retry',
       undefined,
-      'Cloud copy: not sent, next try Dec 13, 2026, 12:20',
+      'Cloud: retrying',
       'warning',
+      'Cloud copy: not sent, next try Dec 13, 2026, 12:20',
     ],
-  ])('says in its own line that the cloud copy is %s', async (_name, golden, change, text, tone) => {
+  ])('shows in the tile header that the cloud copy is %s', async (_name, golden, change, label, state, detail) => {
     const mounted = mountTile(statusBody(golden, change));
+    const slot = (): HTMLElement | null => mounted.fixture.tile.slot;
+    const dot = (): (HTMLElement & {label: string}) | null =>
+      slot()?.querySelector<HTMLElement & {label: string}>('[data-testid="tile-cloud"]') ?? null;
 
-    await vi.waitFor(() => expect(mounted.host.querySelector('[data-testid="tile-cloud"]')).not.toBeNull());
+    await vi.waitFor(() => expect(dot()).not.toBeNull());
 
-    const line = mounted.host.querySelector('[data-testid="tile-cloud"]');
-
-    expect(line?.textContent).toBe(text);
-    expect(line?.getAttribute('data-tone')).toBe(tone);
+    expect(dot()?.label).toBe(label);
+    expect(dot()?.dataset.state).toBe(state);
+    // The sentence with the time is in a tooltip, and only a send or a try has one.
+    expect(slot()?.querySelector<HTMLElement & {text: string}>('mndw-tooltip')?.text ?? null).toBe(detail);
+    expect(mounted.host.querySelector('[data-testid="tile-cloud"]')).toBeNull();
   });
 
-  it('shows no cloud line while the status is not read', async () => {
+  it('shows no cloud status in the header while the status is not read', async () => {
     const backend = createTestBackend({status: testBackendErrors.unavailable('status')});
 
     fixture = createTestPluginContext({kind: 'widget', i18n: en, backend});
@@ -248,7 +261,8 @@ describe('device-backup dashboard tile', () => {
 
     await vi.waitFor(() => expect(host?.textContent).toContain('Backup service unavailable'));
 
-    expect(host.querySelector('[data-testid="tile-cloud"]')).toBeNull();
+    expect(fixture.tile.slot).not.toBeNull();
+    expect(fixture.tile.slot?.querySelector('[data-testid="tile-cloud"]')).toBeNull();
   });
 
   it('hides the next run when the schedule is off', async () => {

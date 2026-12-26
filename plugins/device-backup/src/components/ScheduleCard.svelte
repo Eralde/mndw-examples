@@ -71,7 +71,7 @@ const notes = $derived.by((): string[] => {
 </script>
 
 <section
-  class={['mndw-card', 'schedule', !canEnable && 'inactive']}
+  class={['card', 'schedule', !canEnable && 'inactive']}
   aria-labelledby="schedule-title"
   data-testid="schedule-card"
 >

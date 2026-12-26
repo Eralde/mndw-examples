@@ -85,7 +85,7 @@ function optionText(candidate: DiskInfo): string {
 </script>
 
 <section
-  class="mndw-card destination"
+  class="card destination"
   aria-labelledby="destination-title"
   data-testid="destination-card"
 >
@@ -104,14 +104,12 @@ function optionText(candidate: DiskInfo): string {
   {/if}
 
   {#if noDisks}
-    <div
-      class="mndw-empty"
-      role="status"
+    <mndw-empty-state
+      heading={i18n.t('destination.none.title')}
+      heading-level="3"
+      text={i18n.t('destination.none.hint')}
       data-testid="no-disk"
-    >
-      <strong>{i18n.t('destination.none.title')}</strong>
-      <span>{i18n.t('destination.none.hint')}</span>
-    </div>
+    ></mndw-empty-state>
     <div class="alone">{@render refresh()}</div>
   {:else if disks !== null}
     <!-- The button is the field's second child, so it sits on the select's row and the label stays above both. -->

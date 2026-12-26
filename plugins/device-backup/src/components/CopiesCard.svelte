@@ -27,7 +27,7 @@ const pieces = (name: string): string[] => name.split('_');
 {/snippet}
 
 <section
-  class="mndw-card copies"
+  class="card copies"
   aria-labelledby="copies-title"
   data-testid="copies-card"
 >

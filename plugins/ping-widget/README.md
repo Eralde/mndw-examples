@@ -12,7 +12,7 @@ the pings and keeps the samples on the router.
   `controlGet` and `controlSet` backend routes.
 - `ctx.timers.createRefreshLoop({load, intervalMs, onSuccess, onError})` for
   polling; `setIntervalMs` applies the selected poll interval.
-- `ctx.setTileTitle` and `createTranslator` from `@mndw/sdk/svelte`.
+- `ctx.tile.setTitle` and `createTranslator` from `@mndw/sdk/svelte`.
 - Shared `mndw-field`, `mndw-input`, and `mndw-button` elements; the table uses
   `mndw-alert` classes for status messages.
 - A Go service backend (`"kind": "service"`) that persists hosts and samples as

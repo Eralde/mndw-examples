@@ -3,7 +3,6 @@
     "label": "S.M.A.R.T. status",
     "description": "View S.M.A.R.T. storage diagnostics."
   },
-  "title": "S.M.A.R.T. status",
   "discovery-not-run": "Drive discovery has not run yet.",
   "devices.title": "Devices",
   "devices.empty": "No devices found. Find devices to scan connected storage.",

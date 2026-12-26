@@ -95,6 +95,7 @@ export interface Mounted {
   /** The bodies posted to a route, in order. */
   posted: (route: string) => unknown[];
   count: (route: string) => number;
+  /** Finds an element in the page, or in the status chip the page puts after the host's title. */
   q: (testId: string) => HTMLElement;
   has: (testId: string) => boolean;
   unmount: () => Promise<void>;
@@ -212,6 +213,13 @@ export function mountBackup(
     ? fixture.context
     : {...fixture.context, navigation: {...fixture.context.navigation, href: () => settingsHref}};
   const instance = createInstance(host, context);
+  const find = (testId: string): HTMLElement | null => {
+    const selector = `[data-testid="${testId}"]`;
+
+    return host.querySelector<HTMLElement>(selector)
+      ?? fixture.page.slots.afterTitle?.querySelector<HTMLElement>(selector)
+      ?? null;
+  };
 
   return {
     host,
@@ -224,7 +232,7 @@ export function mountBackup(
         .map((call) => call.options.body),
     count: (name) => backend.callsOf('fetch').filter((call) => call.id === name).length,
     q: (testId) => {
-      const found = host.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+      const found = find(testId);
 
       if (found === null) {
         throw new Error(`no element with data-testid="${testId}"`);
@@ -232,7 +240,7 @@ export function mountBackup(
 
       return found;
     },
-    has: (testId) => host.querySelector(`[data-testid="${testId}"]`) !== null,
+    has: (testId) => find(testId) !== null,
     unmount: async () => {
       await instance.unmount();
       // Closes what the page left open in the overlay: its layers sit in document.body, outside `host`.

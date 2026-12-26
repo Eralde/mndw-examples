@@ -12,8 +12,8 @@ importers:
         specifier: ^9.39.4
         version: 9.39.5
       '@mndw/cli':
-        specifier: ^0.7.0
-        version: 0.7.0(@rci-tools/core@0.7.0)(@types/node@22.20.8)(@typescript-eslint/types@8.76.0)(lightningcss@1.33.0)(rolldown@1.5.1)(rollup@4.71.1)(supports-color@7.2.0)(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))
+        specifier: ^0.8.0
+        version: 0.8.0(@rci-tools/core@0.7.0)(@types/node@22.20.8)(@typescript-eslint/types@8.76.0)(lightningcss@1.33.0)(rolldown@1.5.1)(rollup@4.71.1)(supports-color@7.2.0)(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))
       dprint:
         specifier: ^0.53.2
         version: 0.53.2
@@ -39,14 +39,14 @@ importers:
   plugins/device-backup:
     devDependencies:
       '@mndw/cli':
-        specifier: ^0.7.0
-        version: 0.7.0(@rci-tools/core@0.7.0)(@types/node@22.20.8)(@typescript-eslint/types@8.76.0)(lightningcss@1.33.0)(rolldown@1.5.1)(rollup@4.71.1)(supports-color@7.2.0)(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))
+        specifier: ^0.8.0
+        version: 0.8.0(@rci-tools/core@0.7.0)(@types/node@22.20.8)(@typescript-eslint/types@8.76.0)(lightningcss@1.33.0)(rolldown@1.5.1)(rollup@4.71.1)(supports-color@7.2.0)(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))
       '@mndw/sdk':
-        specifier: ^0.7.0
-        version: 0.7.0(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(@angular/platform-browser@21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)))(@rci-tools/core@0.7.0)(rxjs@7.8.2)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3))
+        specifier: ^0.8.0
+        version: 0.8.0(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(@angular/platform-browser@21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)))(@rci-tools/core@0.7.0)(rxjs@7.8.2)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3))
       '@mndw/ui':
-        specifier: ^0.7.0
-        version: 0.7.0(@mndw/sdk@0.7.0(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(@angular/platform-browser@21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)))(@rci-tools/core@0.7.0)(rxjs@7.8.2)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3)))(d3@7.9.2)
+        specifier: ^0.8.0
+        version: 0.8.0(@mndw/sdk@0.8.0(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(@angular/platform-browser@21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)))(@rci-tools/core@0.7.0)(rxjs@7.8.2)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3)))(d3@7.9.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: ^5.1.1
         version: 5.1.1(supports-color@7.2.0)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vite@6.4.6(@types/node@22.20.8)(lightningcss@1.33.0)(sass@1.109.0)(tsx@4.23.16))
@@ -69,11 +69,11 @@ importers:
   plugins/device-traffic-widget:
     devDependencies:
       '@mndw/sdk':
-        specifier: ^0.7.0
-        version: 0.7.0(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(@angular/platform-browser@21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)))(@rci-tools/core@0.7.0)(rxjs@7.8.2)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3))
+        specifier: ^0.8.0
+        version: 0.8.0(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(@angular/platform-browser@21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)))(@rci-tools/core@0.7.0)(rxjs@7.8.2)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3))
       '@mndw/ui':
-        specifier: ^0.7.0
-        version: 0.7.0(@mndw/sdk@0.7.0(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(@angular/platform-browser@21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)))(@rci-tools/core@0.7.0)(rxjs@7.8.2)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3)))(d3@7.9.2)
+        specifier: ^0.8.0
+        version: 0.8.0(@mndw/sdk@0.8.0(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(@angular/platform-browser@21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)))(@rci-tools/core@0.7.0)(rxjs@7.8.2)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3)))(d3@7.9.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: ^5.1.1
         version: 5.1.1(supports-color@7.2.0)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vite@6.4.6(@types/node@22.20.8)(lightningcss@1.33.0)(sass@1.109.0)(tsx@4.23.16))
@@ -96,14 +96,14 @@ importers:
   plugins/iperf-widget:
     devDependencies:
       '@mndw/cli':
-        specifier: ^0.7.0
-        version: 0.7.0(@rci-tools/core@0.7.0)(@types/node@22.20.8)(@typescript-eslint/types@8.76.0)(lightningcss@1.33.0)(rolldown@1.5.1)(rollup@4.71.1)(supports-color@7.2.0)(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))
+        specifier: ^0.8.0
+        version: 0.8.0(@rci-tools/core@0.7.0)(@types/node@22.20.8)(@typescript-eslint/types@8.76.0)(lightningcss@1.33.0)(rolldown@1.5.1)(rollup@4.71.1)(supports-color@7.2.0)(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))
       '@mndw/sdk':
-        specifier: ^0.7.0
-        version: 0.7.0(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(@angular/platform-browser@21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)))(@rci-tools/core@0.7.0)(rxjs@7.8.2)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3))
+        specifier: ^0.8.0
+        version: 0.8.0(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(@angular/platform-browser@21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)))(@rci-tools/core@0.7.0)(rxjs@7.8.2)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3))
       '@mndw/ui':
-        specifier: ^0.7.0
-        version: 0.7.0(@mndw/sdk@0.7.0(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(@angular/platform-browser@21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)))(@rci-tools/core@0.7.0)(rxjs@7.8.2)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3)))(d3@7.9.2)
+        specifier: ^0.8.0
+        version: 0.8.0(@mndw/sdk@0.8.0(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(@angular/platform-browser@21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)))(@rci-tools/core@0.7.0)(rxjs@7.8.2)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3)))(d3@7.9.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: ^5.1.1
         version: 5.1.1(supports-color@7.2.0)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vite@6.4.6(@types/node@22.20.8)(lightningcss@1.33.0)(sass@1.109.0)(tsx@4.23.16))
@@ -126,14 +126,14 @@ importers:
   plugins/ping-widget:
     devDependencies:
       '@mndw/cli':
-        specifier: ^0.7.0
-        version: 0.7.0(@rci-tools/core@0.7.0)(@types/node@22.20.8)(@typescript-eslint/types@8.76.0)(lightningcss@1.33.0)(rolldown@1.5.1)(rollup@4.71.1)(supports-color@7.2.0)(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))
+        specifier: ^0.8.0
+        version: 0.8.0(@rci-tools/core@0.7.0)(@types/node@22.20.8)(@typescript-eslint/types@8.76.0)(lightningcss@1.33.0)(rolldown@1.5.1)(rollup@4.71.1)(supports-color@7.2.0)(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))
       '@mndw/sdk':
-        specifier: ^0.7.0
-        version: 0.7.0(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(@angular/platform-browser@21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)))(@rci-tools/core@0.7.0)(rxjs@7.8.2)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3))
+        specifier: ^0.8.0
+        version: 0.8.0(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(@angular/platform-browser@21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)))(@rci-tools/core@0.7.0)(rxjs@7.8.2)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3))
       '@mndw/ui':
-        specifier: ^0.7.0
-        version: 0.7.0(@mndw/sdk@0.7.0(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(@angular/platform-browser@21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)))(@rci-tools/core@0.7.0)(rxjs@7.8.2)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3)))(d3@7.9.2)
+        specifier: ^0.8.0
+        version: 0.8.0(@mndw/sdk@0.8.0(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(@angular/platform-browser@21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)))(@rci-tools/core@0.7.0)(rxjs@7.8.2)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3)))(d3@7.9.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: ^5.1.1
         version: 5.1.1(supports-color@7.2.0)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vite@6.4.6(@types/node@22.20.8)(lightningcss@1.33.0)(sass@1.109.0)(tsx@4.23.16))
@@ -156,14 +156,14 @@ importers:
   plugins/smart-page:
     devDependencies:
       '@mndw/cli':
-        specifier: ^0.7.0
-        version: 0.7.0(@rci-tools/core@0.7.0)(@types/node@22.20.8)(@typescript-eslint/types@8.76.0)(lightningcss@1.33.0)(rolldown@1.5.1)(rollup@4.71.1)(supports-color@7.2.0)(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))
+        specifier: ^0.8.0
+        version: 0.8.0(@rci-tools/core@0.7.0)(@types/node@22.20.8)(@typescript-eslint/types@8.76.0)(lightningcss@1.33.0)(rolldown@1.5.1)(rollup@4.71.1)(supports-color@7.2.0)(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))
       '@mndw/sdk':
-        specifier: ^0.7.0
-        version: 0.7.0(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(@angular/platform-browser@21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)))(@rci-tools/core@0.7.0)(rxjs@7.8.2)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3))
+        specifier: ^0.8.0
+        version: 0.8.0(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(@angular/platform-browser@21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)))(@rci-tools/core@0.7.0)(rxjs@7.8.2)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3))
       '@mndw/ui':
-        specifier: ^0.7.0
-        version: 0.7.0(@mndw/sdk@0.7.0(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(@angular/platform-browser@21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)))(@rci-tools/core@0.7.0)(rxjs@7.8.2)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3)))(d3@7.9.2)
+        specifier: ^0.8.0
+        version: 0.8.0(@mndw/sdk@0.8.0(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(@angular/platform-browser@21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)))(@rci-tools/core@0.7.0)(rxjs@7.8.2)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3)))(d3@7.9.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: ^5.1.1
         version: 5.1.1(supports-color@7.2.0)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vite@6.4.6(@types/node@22.20.8)(lightningcss@1.33.0)(sass@1.109.0)(tsx@4.23.16))
@@ -770,52 +770,52 @@ packages:
   '@lit/reactive-element@2.1.2':
     resolution: {integrity: sha512-pbCDiVMnne1lYUIaYNN5wrwQXDtHaYtg7YEFPeW+hws6U47WeFvISGUWekPGKWOP1ygrs0ef0o1VJMk1exos5A==}
 
-  '@mndw/cli@0.7.0':
-    resolution: {integrity: sha512-IdT+eWa6NOlIJa/J99T1U3ibg+zTjJeSrq6ZpeM6I9WdPSuK8VhYQuxrawt2e5YdLyZlggG8RZcahphU+FxRRQ==}
+  '@mndw/cli@0.8.0':
+    resolution: {integrity: sha512-neqhbX1llTKpkp/503JYBMH6U8MPrz8ZAQr7yvCfxOaTohboXc53vOfWWuPLbzFLQoQxhMHlefHzOjXUBH0F6A==}
     engines: {node: '>=22'}
     hasBin: true
 
-  '@mndw/mndwd-darwin-arm64@0.7.0':
-    resolution: {integrity: sha512-JbDY0l08TvwZQm7zERgzMdaGlypUok3QJm/U+0nEGEYFyI+39CE9youTGf7h9bfBY8j4bZWAlD65qS9o3Bdcsw==}
+  '@mndw/mndwd-darwin-arm64@0.8.0':
+    resolution: {integrity: sha512-1s6t24nc3bKm/2zQe596wegWhnWQhdrn74eFAafjvQJIJZBDKUUPW7lhciB8aLqZaYDEnRKp2FGwlD8t10Gs6w==}
     engines: {node: '>=22'}
     cpu: [arm64]
     os: [darwin]
     hasBin: true
 
-  '@mndw/mndwd-darwin-x64@0.7.0':
-    resolution: {integrity: sha512-5wP4ZFQp7R20l3pYs/g9raXPiSHdxdL+3XbrSPFprfodUookal2V6Ze0D/+2czbrDIHL8Do/KcO6o3sPM6wpVA==}
+  '@mndw/mndwd-darwin-x64@0.8.0':
+    resolution: {integrity: sha512-xGBc8DgkqIjR+hC04id1R4C3psWn6e06I/H/LrjPPhWgh/VUqyplwu3ZlBye2vaVTN2FMB+tpjsJSosM8XUXcA==}
     engines: {node: '>=22'}
     cpu: [x64]
     os: [darwin]
     hasBin: true
 
-  '@mndw/mndwd-linux-arm64@0.7.0':
-    resolution: {integrity: sha512-76qFxITenSrLRWUmN9EDKHuJY4svpZW2Qx2vNq4V6wTnWnSb8iW0aE4ArvsCqoeFmAfQXUngQ/LWJzCXVG1u0Q==}
+  '@mndw/mndwd-linux-arm64@0.8.0':
+    resolution: {integrity: sha512-uiVeGRJbmJ2Oj9030Ul/NhXOtOIyIOSd7SZhENQgz/lCn39v5enkh8o+4LCiMsnp8H/MrO0pK2K3b3IhzanBmQ==}
     engines: {node: '>=22'}
     cpu: [arm64]
     os: [linux]
     hasBin: true
 
-  '@mndw/mndwd-linux-x64@0.7.0':
-    resolution: {integrity: sha512-2sht5K5OvMCFlis7pG8BLN+JkxjXFk3IBYk2a4uHTVVD4xajjheti823wPWECnsbUfkfrCUspGwW6i0bXdQHnw==}
+  '@mndw/mndwd-linux-x64@0.8.0':
+    resolution: {integrity: sha512-+HkBfOLeER97p348oOBsdU4aQeKzzefprjK50AwlFLziEdWON6HxFPjt4CKBuM/JZWarWYYlbeYuQmsyF6otsA==}
     engines: {node: '>=22'}
     cpu: [x64]
     os: [linux]
     hasBin: true
 
-  '@mndw/mndwd-win32-x64@0.7.0':
-    resolution: {integrity: sha512-cEIrAPmzjrVnsrtEZ+kWq6roa35evhyjGLdLTEv2pcvicvTkgJrURKyYbbJjZaNOIKfT9K2Fc6IGK21l4/3Yug==}
+  '@mndw/mndwd-win32-x64@0.8.0':
+    resolution: {integrity: sha512-uJczEX8Pc01YvM/htgoh7HiK1aLBdCM85n/fTlqe0lN+vt8Dg4awFMaNL6cI2Op//6itNr4+xxqEY2p8hnaHhA==}
     engines: {node: '>=22'}
     cpu: [x64]
     os: [win32]
     hasBin: true
 
-  '@mndw/palette-core@0.7.0':
-    resolution: {integrity: sha512-yxY9lvBO8SGzORbHYhsqRKpEuZHi5bUiq9FKCRuekXMrZ23+Jh6zOM7Kxv45THjMTdf86fNSkDU+x6tQ1s3VdA==}
+  '@mndw/palette-core@0.8.0':
+    resolution: {integrity: sha512-UsmLEpnBMWuqkazZDdFh1vVnaGpRhZ2Rap21+2O2NklsqQjM8cB5OEZlv/tCEULlQAdVelnSCVJDAXZM0xVl1A==}
     engines: {node: '>=22'}
 
-  '@mndw/sdk@0.7.0':
-    resolution: {integrity: sha512-vYglWFK8Pms1BaREeXm5v3+YFMX6GivSoNthn4as39z+wTM2xdHk1PVoZyPWkXh3AIpK6mDDH7zYP0apwX7yeg==}
+  '@mndw/sdk@0.8.0':
+    resolution: {integrity: sha512-CIJdkt/YtgOx4XXIHnwzUhnTn32eKW+Dr0EytCpu7mkfivOhaVEe2WTV7QaY3SQAuYEpxR5r2EOjfpiG7TGRbQ==}
     engines: {node: '>=22'}
     peerDependencies:
       '@angular/core': '>=21.0.0'
@@ -840,11 +840,11 @@ packages:
       vue:
         optional: true
 
-  '@mndw/ui@0.7.0':
-    resolution: {integrity: sha512-KcRWyGjXkuyJ9p9iJfjAHo28uAGhxf7Ce8bqIixtNy4qrN9wlai1YK0szMLWsSJbgPQQLTcyPDBa3hWb1HwzOg==}
+  '@mndw/ui@0.8.0':
+    resolution: {integrity: sha512-I6pWyG2ObU4D3m3y4X/61LPyps+9d2cP6uSr6pV0Hizath95OTkcTOhKGxlcw7QqC61+9vxi8ZTpSzb7Jcihzg==}
     engines: {node: '>=22'}
     peerDependencies:
-      '@mndw/sdk': ^0.7.0
+      '@mndw/sdk': ^0.8.0
       '@types/d3': ^7
       d3: ^7
     peerDependenciesMeta:
@@ -3011,7 +3011,7 @@ snapshots:
     dependencies:
       '@lit-labs/ssr-dom-shim': 1.6.0
 
-  '@mndw/cli@0.7.0(@rci-tools/core@0.7.0)(@types/node@22.20.8)(@typescript-eslint/types@8.76.0)(lightningcss@1.33.0)(rolldown@1.5.1)(rollup@4.71.1)(supports-color@7.2.0)(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))':
+  '@mndw/cli@0.8.0(@rci-tools/core@0.7.0)(@types/node@22.20.8)(@typescript-eslint/types@8.76.0)(lightningcss@1.33.0)(rolldown@1.5.1)(rollup@4.71.1)(supports-color@7.2.0)(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))':
     dependencies:
       '@angular/common': 21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2)
       '@angular/compiler': 21.2.27
@@ -3019,8 +3019,8 @@ snapshots:
       '@angular/core': 21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)
       '@angular/platform-browser': 21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))
       '@formatjs/icu-messageformat-parser': 3.5.23
-      '@mndw/palette-core': 0.7.0
-      '@mndw/sdk': 0.7.0(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(@angular/platform-browser@21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)))(@rci-tools/core@0.7.0)(rxjs@7.8.2)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3))
+      '@mndw/palette-core': 0.8.0
+      '@mndw/sdk': 0.8.0(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(@angular/platform-browser@21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)))(@rci-tools/core@0.7.0)(rxjs@7.8.2)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3))
       '@sveltejs/vite-plugin-svelte': 5.1.1(supports-color@7.2.0)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vite@6.4.6(@types/node@22.20.8)(lightningcss@1.33.0)(sass@1.109.0)(tsx@4.23.16))
       '@vitejs/plugin-vue': 6.1.1(vite@6.4.6(@types/node@22.20.8)(lightningcss@1.33.0)(sass@1.109.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3))
       chokidar: 5.0.0
@@ -3044,11 +3044,11 @@ snapshots:
       zod: 4.6.7
       zone.js: 0.15.1
     optionalDependencies:
-      '@mndw/mndwd-darwin-arm64': 0.7.0
-      '@mndw/mndwd-darwin-x64': 0.7.0
-      '@mndw/mndwd-linux-arm64': 0.7.0
-      '@mndw/mndwd-linux-x64': 0.7.0
-      '@mndw/mndwd-win32-x64': 0.7.0
+      '@mndw/mndwd-darwin-arm64': 0.8.0
+      '@mndw/mndwd-darwin-x64': 0.8.0
+      '@mndw/mndwd-linux-arm64': 0.8.0
+      '@mndw/mndwd-linux-x64': 0.8.0
+      '@mndw/mndwd-win32-x64': 0.8.0
     transitivePeerDependencies:
       - '@angular/animations'
       - '@farmfe/core'
@@ -3075,28 +3075,28 @@ snapshots:
       - webpack
       - yaml
 
-  '@mndw/mndwd-darwin-arm64@0.7.0':
+  '@mndw/mndwd-darwin-arm64@0.8.0':
     optional: true
 
-  '@mndw/mndwd-darwin-x64@0.7.0':
+  '@mndw/mndwd-darwin-x64@0.8.0':
     optional: true
 
-  '@mndw/mndwd-linux-arm64@0.7.0':
+  '@mndw/mndwd-linux-arm64@0.8.0':
     optional: true
 
-  '@mndw/mndwd-linux-x64@0.7.0':
+  '@mndw/mndwd-linux-x64@0.8.0':
     optional: true
 
-  '@mndw/mndwd-win32-x64@0.7.0':
+  '@mndw/mndwd-win32-x64@0.8.0':
     optional: true
 
-  '@mndw/palette-core@0.7.0':
+  '@mndw/palette-core@0.8.0':
     dependencies:
       culori: 4.0.2
 
-  '@mndw/sdk@0.7.0(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(@angular/platform-browser@21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)))(@rci-tools/core@0.7.0)(rxjs@7.8.2)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3))':
+  '@mndw/sdk@0.8.0(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(@angular/platform-browser@21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)))(@rci-tools/core@0.7.0)(rxjs@7.8.2)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3))':
     dependencies:
-      '@mndw/palette-core': 0.7.0
+      '@mndw/palette-core': 0.8.0
       '@rci-tools/core': 0.7.0
       intl-messageformat: 11.2.15
       rxjs: 7.8.2
@@ -3108,10 +3108,10 @@ snapshots:
       vitest: 3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16)
       vue: 3.5.47(typescript@5.9.3)
 
-  '@mndw/ui@0.7.0(@mndw/sdk@0.7.0(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(@angular/platform-browser@21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)))(@rci-tools/core@0.7.0)(rxjs@7.8.2)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3)))(d3@7.9.2)':
+  '@mndw/ui@0.8.0(@mndw/sdk@0.8.0(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(@angular/platform-browser@21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)))(@rci-tools/core@0.7.0)(rxjs@7.8.2)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3)))(d3@7.9.2)':
     dependencies:
       '@lit/reactive-element': 2.1.2
-      '@mndw/sdk': 0.7.0(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(@angular/platform-browser@21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)))(@rci-tools/core@0.7.0)(rxjs@7.8.2)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3))
+      '@mndw/sdk': 0.8.0(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(@angular/platform-browser@21.2.27(@angular/common@21.2.27(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1))(rxjs@7.8.2))(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2)(zone.js@0.15.1)))(@rci-tools/core@0.7.0)(rxjs@7.8.2)(svelte@5.61.1(@typescript-eslint/types@8.76.0))(vitest@3.2.7(@types/node@22.20.8)(happy-dom@20.14.6)(lightningcss@1.33.0)(sass@1.109.0)(supports-color@7.2.0)(tsx@4.23.16))(vue@3.5.47(typescript@5.9.3))
       d3: 7.9.2
       lit: 3.3.3
 

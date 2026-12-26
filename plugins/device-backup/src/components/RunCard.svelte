@@ -42,7 +42,7 @@ const when = $derived.by((): 'no-disk' | 'schedule-off' | null => {
 </script>
 
 <section
-  class="mndw-card run"
+  class="card run"
   aria-labelledby="run-title"
   data-testid="run-card"
 >
@@ -192,17 +192,9 @@ const when = $derived.by((): 'no-disk' | 'schedule-off' | null => {
               data-testid="send-blocked"
               data-reason={sendBlocker}
             >
-              <!-- The counter stays outside the live region: it changes every 2 s and would be read each time. -->
-              <span
-                class="sending"
-                role="status"
-              >
-                <span
-                  class="mndw-spinner"
-                  aria-hidden="true"
-                ></span>
-                {i18n.t('cloud.code.cloud-sending')}
-              </span>
+              <!-- The counter stays outside the spinner, which is the live region: it changes every 2 s and would be
+                   read each time. -->
+              <mndw-spinner label={i18n.t('cloud.code.cloud-sending')}></mndw-spinner>
               {#if cloud.progress !== null}
                 <span
                   class="hint"

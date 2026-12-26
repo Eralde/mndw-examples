@@ -6,6 +6,7 @@ import {createTranslator} from '@mndw/sdk/svelte';
 import CloudCard from './components/CloudCard.svelte';
 import CopiesCard from './components/CopiesCard.svelte';
 import DestinationCard from './components/DestinationCard.svelte';
+import HeaderChip from './components/HeaderChip.svelte';
 import KeyDialog from './components/KeyDialog.svelte';
 import LeaveDialog from './components/LeaveDialog.svelte';
 import PasswordCard from './components/PasswordCard.svelte';
@@ -26,7 +27,7 @@ import {type SendBlocker, sendBlocker} from './model/cloud-form';
 import {describeCloudFailure} from './model/cloud-text';
 import {normalizeCron, sameAsSaved} from './model/form-state';
 import {formatWallClock} from './model/format';
-import {headerStatus} from './model/header-status';
+import {type HeaderStatus, headerStatus} from './model/header-status';
 import {type Blocker, runBlocker} from './model/run-text';
 import {isValidSubfolder} from './model/subfolder';
 import {
@@ -965,6 +966,21 @@ onMount(() => {
     }
   };
 
+  // The chip goes right after the host's page title; the host removes the slot with the page, and the chip is
+  // unmounted here. The getters keep it following the page's state.
+  const chip = mount(HeaderChip, {
+    target: context.page.useHeaderSlot('after-title'),
+    props: {
+      translator,
+      get header(): HeaderStatus | null {
+        return header;
+      },
+      get nextText(): string | null {
+        return nextText;
+      },
+    },
+  });
+
   loop = refresh;
   document.addEventListener('visibilitychange', onVisible);
   refresh.start({immediate: true});
@@ -975,6 +991,8 @@ onMount(() => {
     document.removeEventListener('visibilitychange', onVisible);
     refresh.stop();
     loop = null;
+
+    void unmount(chip);
 
     if (previewTimer !== null) {
       clearTimeout(previewTimer);
@@ -993,44 +1011,6 @@ onMount(() => {
   class="backup"
   data-testid="device-backup"
 >
-  <div class="head">
-    <h1>{$translator.t('title')}</h1>
-    {#if header !== null}
-      {#snippet badge(focusable: boolean)}
-        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-        <span
-          class={[
-            'mndw-badge',
-            header.state === 'on' && 'mndw-badge--success',
-            header.state === 'warning' && 'mndw-badge--warning',
-            header.state === 'error' && 'mndw-badge--danger',
-          ]}
-          role="status"
-          tabindex={focusable ? 0 : undefined}
-          data-testid="header-status"
-          data-state={header.state}
-          data-reason={header.reason ?? ''}
-        >{$translator.t(`status.${header.state}`)}</span>
-      {/snippet}
-      <!-- Only "Runs on schedule" has something to say: when the next backup is. Off has nothing planned, Error says why. -->
-      {#if header.state === 'on' && nextText !== null}
-        <mndw-tooltip
-          text={nextText}
-          placement="bottom"
-          data-testid="header-tooltip"
-        >{@render badge(true)}</mndw-tooltip>
-      {:else}
-        {@render badge(false)}
-      {/if}
-      {#if header.reason !== null}
-        <span
-          class="reason"
-          data-testid="header-reason"
-        >{$translator.t(`status.reason.${header.reason}`)}</span>
-      {/if}
-    {/if}
-  </div>
-
   {#if availability.kind === 'down'}
     <mndw-status-notice
       tone="warning"
@@ -1226,33 +1206,8 @@ onMount(() => {
   box-sizing: border-box;
   max-width: 56rem;
   min-width: 0;
-  margin: 0 auto;
-  padding: var(--mndw-space-4);
   color: var(--mndw-text);
   font: var(--mndw-type-body);
-}
-
-.head {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mndw-space-1) var(--mndw-space-3);
-  align-items: center;
-}
-
-/* The badge takes focus only when it carries the tooltip, so the keyboard reaches the next backup's time. */
-span[tabindex]:focus-visible {
-  outline: var(--mndw-focus-w) solid var(--mndw-focus-ring);
-  outline-offset: 2px;
-}
-
-.reason {
-  color: var(--mndw-text-muted);
-  font: var(--mndw-type-caption);
-}
-
-h1 {
-  margin: 0;
-  font: var(--mndw-type-heading-1);
 }
 
 /* The panel element pads its content on every side; the cards would sit inside the title's edge, and a narrow tile
@@ -1288,13 +1243,22 @@ mndw-tab-panel {
   box-shadow: var(--mndw-shadow-2);
 }
 
+/* The look of every card on the page. */
+.backup :global(.card) {
+  padding: var(--mndw-space-4);
+  border: var(--mndw-border-w) solid var(--mndw-border);
+  border-radius: var(--mndw-radius-md);
+  background: var(--mndw-surface-raised);
+  box-shadow: var(--mndw-shadow-1);
+}
+
 /* One rhythm for every card: a little room under the heading, and around a switch that turns a feature on. The heading
    is the first child of each card. */
-.backup :global(.mndw-card > :first-child) {
+.backup :global(.card > :first-child) {
   margin-bottom: var(--mndw-space-1);
 }
 
-.backup :global(.mndw-card > mndw-switch) {
+.backup :global(.card > mndw-switch) {
   margin-block: var(--mndw-space-1);
 }
 

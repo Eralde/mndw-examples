@@ -120,7 +120,8 @@ describe('createInstance', () => {
 
     instance = createInstance(host, context as unknown as typeof fixture.context);
 
-    expect(host.querySelector('h1')).not.toBeNull();
+    // The host page frame draws the title.
+    expect(host.querySelector('h1')).toBeNull();
     // The host owns the page's main landmark.
     expect(host.querySelector('main')).toBeNull();
     await vi.waitFor(() => expect(host.textContent).toContain('Discovery has not run yet.'));

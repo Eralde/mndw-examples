@@ -75,6 +75,8 @@ describe('the catalogs', () => {
       'tile.not-approved',
       'tile.next',
       'tile.copies',
+      ...['off', 'none', 'sending', 'sent', 'failed', 'retry'].map((kind) => `tile.cloud-state-${kind}`),
+      ...['sent', 'failed', 'retry'].map((kind) => `tile.cloud-${kind}`),
     ];
 
     for (const key of tileKeys) {

@@ -275,7 +275,7 @@ const valueOf = (event: Event): string => (event.currentTarget as MndwInput).val
 </script>
 
 <section
-  class={['mndw-card', 'cloud', inactive && 'inactive']}
+  class={['card', 'cloud', inactive && 'inactive']}
   aria-labelledby="cloud-title"
   data-testid="cloud-card"
 >

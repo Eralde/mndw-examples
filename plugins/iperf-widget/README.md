@@ -12,7 +12,7 @@ settings and the last ten results in plugin storage.
   declares the `iperf3` Entware package and wraps the command.
 - `ctx.overlay.open({kind: 'modal', mount, ...})` and `layer.setCleanup` for
   the settings and history dialogs.
-- `ctx.storage.instance` for `settings` and `history`, plus `ctx.setTileTitle`.
+- `ctx.storage.instance` for `settings` and `history`, plus `ctx.tile.setTitle`.
 - `createTranslator` from `@mndw/sdk/svelte` and `WidgetPluginContext`.
 - Shared `mndw-*` controls with local gauge and chart components. A
   `ResizeObserver` selects the full, medium, or line layout.

@@ -28,7 +28,7 @@ function t(key: string, values?: Record<string, unknown>): string {
 
 $effect(() => {
   if (ctx.kind === 'widget') {
-    ctx.setTileTitle(t('title'));
+    ctx.tile.setTitle(t('title'));
   }
 });
 

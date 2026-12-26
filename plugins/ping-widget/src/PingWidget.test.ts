@@ -188,7 +188,6 @@ describe('PingWidget', () => {
 
   it('updates the host widget title when the locale changes', async () => {
     const changing = changingI18n();
-    const setTileTitle = vi.fn();
     const fixture = createTestPluginContext();
 
     pluginContexts.push(fixture);
@@ -197,18 +196,17 @@ describe('PingWidget', () => {
       ...fixture.context,
       kind: 'widget',
       i18n: changing.i18n,
-      setTileTitle,
     } as unknown as PluginContext;
 
     const instance = createInstance(host, context);
 
     flushSync();
-    expect(setTileTitle).toHaveBeenLastCalledWith('Ping utility');
+    expect(fixture.tileTitles.at(-1)).toBe('Ping utility');
     expect(host.querySelector('h2')).toBeNull();
     changing.setLocale('ru');
     flushSync();
 
-    expect(setTileTitle).toHaveBeenLastCalledWith('Утилита ping');
+    expect(fixture.tileTitles.at(-1)).toBe('Утилита ping');
     await instance.unmount();
   });
 

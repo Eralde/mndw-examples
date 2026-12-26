@@ -1,14 +1,15 @@
 <script lang="ts">
-import {onMount} from 'svelte';
+import {mount, onMount, unmount} from 'svelte';
 import {BackendNotApproved, type RefreshLoop, type WidgetPluginContext} from '@mndw/sdk';
 import {createTranslator} from '@mndw/sdk/svelte';
 import type {CopiesAnswer, Status} from '../model/api';
 import {formatInstant, formatWallClock} from '../model/format';
 import {type Blocker, type RunTone, runBlocker} from '../model/run-text';
-import {type TileStatus, tileStatus} from '../model/tile-status';
+import {type TileCloud, type TileStatus, tileStatus} from '../model/tile-status';
 import {BackupClient, PLUGIN_NAME} from '../services/backup-client';
 import {type BackupPassword, readBackupPassword} from '../services/backup-password';
 import {startRun} from '../services/start-run';
+import CloudChip, {type CloudChipData} from './CloudChip.svelte';
 
 const IDLE_POLL_MS = 15_000;
 const RUNNING_POLL_MS = 2_000;
@@ -87,11 +88,24 @@ onMount(() => {
     },
   });
 
+  // The cloud copy status sits in the tile header, next to the title; the host removes the slot with the tile, and
+  // the chip is unmounted here. The getters keep it following the status.
+  const chip = mount(CloudChip, {
+    target: context.tile.useHeaderSlot(),
+    props: {
+      get chip(): CloudChipData | null {
+        return cloudChip;
+      },
+    },
+  });
+
   refresh = loop;
   loop.start({immediate: true});
 
   return () => {
     mounted = false;
+
+    void unmount(chip);
     loop.stop();
     refresh = null;
   };
@@ -154,21 +168,31 @@ const next = $derived.by((): string | null => {
   return $translator.t('tile.next', {date: formatWallClock(state.next, $translator)});
 });
 
-const cloudLine = $derived.by((): {text: string; tone: 'muted' | 'warning' | 'error'} | null => {
+const CLOUD_DOT: Record<TileCloud['kind'], CloudChipData['state']> = {
+  off: 'neutral',
+  none: 'neutral',
+  sending: 'info',
+  sent: 'success',
+  failed: 'danger',
+  retry: 'warning',
+};
+
+/** The cloud copy status for the tile header: a short label, and for a send or a try with a time, the full sentence. */
+const cloudChip = $derived.by((): CloudChipData | null => {
   if (state?.kind !== 'ready') {
     return null;
   }
 
   const cloud = state.cloud;
+  const label = $translator.t(`tile.cloud-state-${cloud.kind}`);
 
   if (cloud.kind === 'off' || cloud.kind === 'none' || cloud.kind === 'sending') {
-    return {text: $translator.t(`tile.cloud-${cloud.kind}`), tone: 'muted'};
+    return {state: CLOUD_DOT[cloud.kind], label, detail: null};
   }
 
   const date = formatInstant(cloud.at, state.zone, $translator);
-  const tone = cloud.kind === 'failed' ? 'error' : cloud.kind === 'retry' ? 'warning' : 'muted';
 
-  return {text: $translator.t(`tile.cloud-${cloud.kind}`, {date}), tone};
+  return {state: CLOUD_DOT[cloud.kind], label, detail: $translator.t(`tile.cloud-${cloud.kind}`, {date})};
 });
 
 const blocker = $derived.by((): Blocker | null => {
@@ -235,15 +259,6 @@ function openBackup(): void {
   {#if next !== null}
     <p data-testid="tile-next">{next}</p>
   {/if}
-  {#if cloudLine !== null}
-    <p
-      class={['cloud', `cloud--${cloudLine.tone}`]}
-      data-testid="tile-cloud"
-      data-tone={cloudLine.tone}
-    >
-      {cloudLine.text}
-    </p>
-  {/if}
   {#if running}
     <p
       role="status"
@@ -304,17 +319,8 @@ function openBackup(): void {
   margin-top: var(--mndw-space-3);
 }
 
-.hint,
-.cloud--muted {
+.hint {
   color: var(--mndw-text-muted);
-}
-
-.cloud--warning {
-  color: var(--mndw-warning);
-}
-
-.cloud--error {
-  color: var(--mndw-danger);
 }
 
 .stamp {
