@@ -135,6 +135,33 @@ describe('createInstance', () => {
     expect(host.childElementCount).toBe(0);
   });
 
+  it('reads wake consent from the page instance instead of shared storage', async () => {
+    const makeStorage = () => ({
+      get: vi.fn().mockResolvedValue(null),
+      set: vi.fn().mockResolvedValue(undefined),
+      delete: vi.fn().mockResolvedValue(undefined),
+      keys: vi.fn().mockResolvedValue([]),
+    });
+    const instanceStorage = makeStorage();
+    const sharedStorage = makeStorage();
+    const fixture = createTestPluginContext({
+      kind: 'page',
+      i18n: createTestI18n(enCatalog),
+      storage: {instance: instanceStorage, shared: sharedStorage},
+      backend: createTestBackend({
+        snapshot: new Response(readFileSync('backend/testdata/wire/snapshot.golden.json', 'utf8'), {status: 200}),
+      }),
+    });
+
+    fixtures.push(fixture);
+    host = document.createElement('div');
+    document.body.append(host);
+    instance = createInstance(host, fixture.context);
+
+    await vi.waitFor(() => expect(instanceStorage.keys).toHaveBeenCalled());
+    expect(sharedStorage.keys).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['busy', 'Another device operation is in progress.'],
     ['disconnected', 'This device is disconnected. Find devices to scan again.'],

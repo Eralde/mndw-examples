@@ -18,7 +18,7 @@ let {context}: {context: PluginContext} = $props();
 const translator = createTranslator(context.i18n);
 // svelte-ignore state_referenced_locally
 const controller = new PageController(new SmartClient(context.backend), {
-  wakeConsentStorage: context.storage.shared,
+  wakeConsentStorage: context.storage.instance,
   onDiscoverAccepted: () => void reloadUsbInfo(),
 });
 let state = $state<PageState>(controller.getState());
