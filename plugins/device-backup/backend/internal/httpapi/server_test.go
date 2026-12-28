@@ -80,6 +80,8 @@ type api struct {
 	dir     string
 	release chan struct{}
 	once    sync.Once
+	cancel  context.CancelFunc
+	wait    func()
 	remote  *fakeCloudRemote
 }
 
@@ -112,14 +114,16 @@ func newAPI(t *testing.T) *api {
 		Backup:         backup.Options{MinCopyBytes: 1},
 	})
 
+	a.cancel = stop
+	a.wait = svc.Wait
 	a.handler = New(svc, "device-backup", 1)
 	a.remote = remote
 
 	// A run still going would write into the temp dir while it is removed.
 	t.Cleanup(func() {
 		a.unblock()
-		stop()
-		svc.Wait()
+		a.cancel()
+		a.wait()
 	})
 
 	return a

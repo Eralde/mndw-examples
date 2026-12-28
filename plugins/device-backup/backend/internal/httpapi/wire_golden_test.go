@@ -178,6 +178,11 @@ func TestWireGoldens(t *testing.T) {
 	writeGolden(t, "cloud-checked", record(t, a.call("POST", "/cloud/settings", strings.TrimSuffix(cloudSettings, "}")+`,"check":true}`)))
 	writeGolden(t, "cloud-saved", record(t, a.call("POST", "/cloud/settings", cloudSettings)))
 
+	// The uploader loop runs on the service context. Stop and join it before the
+	// test writes cloud state straight into the store, so a late wake cannot upload.
+	a.cancel()
+	a.wait()
+
 	a.remote.deleteErr = nil
 
 	name := "KN-3811_nightly_6.00.A.0.0-0_router_backup_2026-12-12T20-23-06.813Z"
