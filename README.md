@@ -4,11 +4,12 @@ Standalone examples for plugins that run on [mndw](https://github.com/Eralde/mnd
 mndw `0.8.0` packages. Each plugin declares `@mndw/sdk`, `@mndw/ui`, and, where needed, `@mndw/cli` as `^0.8.0`.
 
 Each mndw minor version gets a release of the plugin archives tagged `mndw-<major>.<minor>`: the first release was
-`mndw-0.6`, and for `0.8.x` the first is `mndw-0.8`. For `0.7.x` the first was `mndw-0.7` and the last one is
-`mndw-0.7-r2`. A later release for the same mndw minor adds `-r2`, `-r3`, ...: it rebuilds the archives after an mndw
-patch release that fixes SDK code the plugins carry (`@mndw/sdk` is bundled into each archive, while `@mndw/ui` and
-the other shared packages come from the device's mndw), after a fix in the examples themselves, or when the examples
-gain a plugin (`mndw-0.7-r2` added `device-backup`). The tag never names an mndw patch version.
+`mndw-0.6`. For `0.7.x` the first was `mndw-0.7` and the last one is `mndw-0.7-r2`; for `0.8.x` the first was
+`mndw-0.8` and the current one is `mndw-0.8-r2`. A later release for the same mndw minor adds `-r2`, `-r3`, ...: it
+rebuilds the archives after an mndw patch release that fixes SDK code the plugins carry (`@mndw/sdk` is bundled into
+each archive, while `@mndw/ui` and the other shared packages come from the device's mndw), after a fix in the examples
+themselves (`mndw-0.8-r2` fixes `smart-page`), or when the examples gain a plugin (`mndw-0.7-r2` added
+`device-backup`). The tag never names an mndw patch version.
 
 These plugins use the 0.8 APIs (`context.tile.setTitle`, the host page frame, `<mndw-spinner>` and
 `<mndw-empty-state>`), so they need mndw 0.8 or newer on the device. The `mndw-0.7` and `mndw-0.7-r2` archives stay
