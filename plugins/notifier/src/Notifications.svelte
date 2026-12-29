@@ -41,7 +41,7 @@ let failedReads = 0;
 // A read that was asked for before a change the page made itself is about the old state: it may not undo the change.
 // `clock` numbers the reads and the changes, and `wrote` holds the number of the last change of each channel.
 let clock = 0;
-const wrote: Partial<Record<ChannelId, number>> = {};
+const wrote: Partial<Record<ChannelId | 'general', number>> = {};
 
 // One read that fails on a slow link is not news: the cards are locked, and the notice shown, after two in a row (or
 // at once when there is nothing on the page yet). A locked card takes the focus away from a field that is typed in.
@@ -69,6 +69,9 @@ const keepNewer = (read: Snapshot, asked: number): Snapshot => {
   }
 
   const channels = {...read.channels};
+  const general = (wrote.general ?? 0) > asked
+    ? {language: snapshot.language, restartNotice: snapshot.restartNotice}
+    : {};
 
   for (const id of CHANNEL_IDS) {
     if ((wrote[id] ?? 0) > asked) {
@@ -76,7 +79,7 @@ const keepNewer = (read: Snapshot, asked: number): Snapshot => {
     }
   }
 
-  return {...read, channels};
+  return {...read, ...general, channels};
 };
 
 async function loadDiagnostics(): Promise<void> {
@@ -165,10 +168,13 @@ async function findChats(input: {token?: string; api: string; proxy: string}): P
 }
 
 async function saveGeneral(general: {language: Language; restartNotice: boolean}): Promise<boolean> {
+  const asked = ++clock;
   const reply = await client.saveGeneral(general);
 
   if (reply.ok) {
-    snapshot = reply.value;
+    // A channel that was changed while this was on its way stays as it is.
+    snapshot = keepNewer(reply.value, asked);
+    wrote.general = ++clock;
   }
 
   return reply.ok;

@@ -52,6 +52,51 @@ const flip = async (page: Mounted, id: string, on: boolean): Promise<void> => {
 const checked = (page: Mounted, id: string): boolean =>
   (page.q(`${id}-enabled`) as HTMLElement & {checked: boolean}).checked;
 
+/**
+ * Watches a card the way an eye would: every change of an attribute and of a text in it is written down with the
+ * element it happened in, and the text of the whole card is read after every batch of changes.
+ */
+const watch = (page: Mounted, testId: string) => {
+  const card = page.q(testId);
+  const changes: string[] = [];
+  const texts: string[] = [];
+  const where = (node: Node): string => {
+    const element = node instanceof Element ? node : node.parentElement;
+
+    return element?.closest('[data-testid]')?.getAttribute('data-testid') ?? 'card';
+  };
+  const observer = new MutationObserver((records) => {
+    for (const record of records) {
+      changes.push(`${where(record.target)}:${record.type === 'attributes' ? record.attributeName : 'text'}`);
+    }
+
+    texts.push((card.textContent ?? '').replace(/\s+/g, ' '));
+  });
+
+  observer.observe(card, {attributes: true, childList: true, characterData: true, subtree: true});
+
+  return {
+    changes,
+    texts,
+    stop: () => {
+      observer.disconnect();
+
+      return changes;
+    },
+  };
+};
+
+/** What a person would see change: the buttons going gray, the fields being locked, a busy text. */
+// (`readonly` is not among them: it looks like nothing.)
+const LOOKS = ['disabled', 'aria-busy'];
+const looks = (changes: string[], except: string[] = []): string[] => {
+  return changes.filter((change) => LOOKS.some((name) => change.endsWith(`:${name}`)) && !except.includes(change));
+};
+
+const fakeTimers = (): void => {
+  vi.useFakeTimers({toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout']});
+};
+
 /** Opens a channel that is not set up, the way the person does: with its Set up button. */
 const openSetup = async (page: Mounted, id: string): Promise<void> => {
   await click(page, `${id}-setup`);
@@ -322,6 +367,8 @@ describe('the test message', () => {
   });
 
   it('shows that it is being sent, and one test at a time', async () => {
+    vi.useFakeTimers({toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout']});
+
     let release: () => void = () => undefined;
     const page = open((backend) => {
       configured()(backend);
@@ -333,8 +380,16 @@ describe('the test message', () => {
     await ready(page);
     await click(page, 'telegram-test');
 
+    // Nothing shows that the device is asked until it has taken 400 ms.
+    await vi.advanceTimersByTimeAsync(399);
+    expect(page.has('telegram-testing')).toBe(false);
+    expect(off(page, 'telegram-test')).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1);
     expect(page.has('telegram-testing')).toBe(true);
     expect(off(page, 'telegram-test')).toBe(true);
+    await click(page, 'telegram-test');
+    expect(page.count('channel-test')).toBe(1);
     release();
     await vi.waitFor(() => expect(page.has('telegram-test-result')).toBe(true));
   });
@@ -995,6 +1050,8 @@ describe('the switch of a channel that is set up', () => {
   });
 
   it('is busy while the device is asked: it keeps the focus, and Save, Cancel and the test wait', async () => {
+    vi.useFakeTimers({toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout']});
+
     let release = (): void => {};
     const page = open((backend) => {
       configured()(backend);
@@ -1006,6 +1063,7 @@ describe('the switch of a channel that is set up', () => {
     await ready(page);
     page.q('telegram-enabled').focus();
     await flip(page, 'telegram', false);
+    await vi.advanceTimersByTimeAsync(400);
 
     expect(page.q('telegram-enabled').getAttribute('aria-busy')).toBe('true');
     expect(text(page, 'telegram-fields')).not.toContain('Save the changes');
@@ -1103,5 +1161,297 @@ describe('the switch of a channel that is set up', () => {
 
     expect(page.q('telegram-status').dataset.status).toBe('off');
     expect(checked(page, 'telegram')).toBe(false);
+  });
+});
+
+describe('a card that is asked something', () => {
+  it('does not change its look while a switch is pressed and answered at once', async () => {
+    fakeTimers();
+
+    const page = open(configured());
+
+    await ready(page);
+    await type(page.q('telegram-chat'), '777');
+
+    const seen = watch(page, 'channel-telegram');
+
+    await flip(page, 'telegram', false);
+    await vi.waitFor(() => expect(page.q('telegram-status').dataset.status).toBe('off'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    // Only the switch and the badge beside the name change.
+    expect(looks(seen.stop())).toEqual([]);
+    expect([...new Set(seen.changes.map((change) => change.split(':')[0]))].sort()).toEqual([
+      'telegram-enabled',
+      'telegram-status',
+    ]);
+    expect(seen.texts.filter((text) => /Saving|Sending|Searching/.test(text))).toEqual([]);
+  });
+
+  it('lets what is typed be typed while a switch is asked, and keeps it through the answer', async () => {
+    let release = (): void => {};
+    const page = open((backend) => {
+      configured()(backend);
+      backend.saveGate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    });
+
+    await ready(page);
+    await flip(page, 'telegram', false);
+    await type(page.q('telegram-chat'), '777');
+    await type(page.q('telegram-chat'), '7777');
+    release();
+    await vi.waitFor(() => expect(page.q('telegram-status').dataset.status).toBe('off'));
+
+    expect((page.q('telegram-chat') as HTMLInputElement).value).toBe('7777');
+    expect(off(page, 'telegram-save')).toBe(false);
+  });
+
+  it('runs a press of Save that comes while the switch is asked once, after the answer', async () => {
+    let release = (): void => {};
+    const page = open((backend) => {
+      configured()(backend);
+      backend.saveGate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    });
+
+    await ready(page);
+    await type(page.q('telegram-chat'), '777');
+    await flip(page, 'telegram', false);
+    await click(page, 'telegram-save');
+    await click(page, 'telegram-save');
+
+    expect(page.posted('channel-save')).toEqual([{id: 'telegram', enabled: false}]);
+
+    release();
+    await vi.waitFor(() => expect(page.posted('channel-save')).toHaveLength(2));
+    await settled();
+
+    expect(page.posted('channel-save')[1].chat).toBe('777');
+    expect('enabled' in page.posted('channel-save')[1]).toBe(false);
+    expect(page.posted('channel-save')).toHaveLength(2);
+  });
+
+  it('runs a press of Cancel, Test or Find chat that comes while the switch is asked once, after the answer', async () => {
+    let release = (): void => {};
+    const page = open((backend) => {
+      configured()(backend);
+      backend.saveGate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    });
+
+    await ready(page);
+    await flip(page, 'telegram', false);
+    await click(page, 'telegram-test');
+    await click(page, 'telegram-test');
+    await click(page, 'telegram-find-chat');
+    await click(page, 'telegram-find-chat');
+
+    expect(page.count('channel-test')).toBe(0);
+    expect(page.count('telegram-chats')).toBe(0);
+
+    release();
+    await vi.waitFor(() => expect(page.count('channel-test')).toBe(1));
+    await vi.waitFor(() => expect(page.count('telegram-chats')).toBe(1));
+    await settled();
+
+    expect(page.count('channel-test')).toBe(1);
+    expect(page.count('telegram-chats')).toBe(1);
+  });
+
+  it('takes a press of Cancel that comes while the switch is asked after the answer too', async () => {
+    let release = (): void => {};
+    const page = open((backend) => {
+      configured()(backend);
+      backend.saveGate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    });
+
+    await ready(page);
+    await type(page.q('telegram-chat'), '777');
+    await flip(page, 'telegram', false);
+    await click(page, 'telegram-cancel');
+
+    expect((page.q('telegram-chat') as HTMLInputElement).value).toBe('777');
+    release();
+    await vi.waitFor(() => expect((page.q('telegram-chat') as HTMLInputElement).value).not.toBe('777'));
+  });
+
+  it('shows that the switch is asked only after 400 ms, and then lets the buttons wait', async () => {
+    fakeTimers();
+
+    let release = (): void => {};
+    const page = open((backend) => {
+      configured()(backend);
+      backend.saveGate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    });
+
+    await ready(page);
+    await flip(page, 'telegram', false);
+    await vi.advanceTimersByTimeAsync(399);
+
+    expect(page.q('telegram-enabled').getAttribute('aria-busy')).toBe('false');
+    expect(off(page, 'telegram-test')).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(page.q('telegram-enabled').getAttribute('aria-busy')).toBe('true');
+    expect(off(page, 'telegram-test')).toBe(true);
+
+    release();
+    await vi.waitFor(() => expect(page.q('telegram-enabled').getAttribute('aria-busy')).toBe('false'));
+    expect(off(page, 'telegram-test')).toBe(false);
+  });
+
+  it('does not grey the card or say "Saving" for a save that is answered at once', async () => {
+    fakeTimers();
+
+    const page = open(configured());
+
+    await ready(page);
+    await type(page.q('telegram-chat'), '777');
+
+    const seen = watch(page, 'channel-telegram');
+
+    await click(page, 'telegram-save');
+    await vi.waitFor(() => expect(page.has('telegram-saved')).toBe(true));
+    await vi.advanceTimersByTimeAsync(0);
+    seen.stop();
+
+    // Save and Cancel go gray because there is nothing to save any more, and Test is offered; nothing else changes.
+    expect(looks(seen.changes, ['telegram-save:disabled', 'telegram-cancel:disabled', 'telegram-test:disabled']))
+      .toEqual([]);
+    expect(seen.texts.filter((text) => /Saving/.test(text))).toEqual([]);
+  });
+
+  it('keeps the fields from taking what a slow save would throw away, and greys the card after 400 ms', async () => {
+    fakeTimers();
+
+    let release = (): void => {};
+    const page = open((backend) => {
+      configured()(backend);
+      backend.saveGate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    });
+
+    await ready(page);
+    await type(page.q('telegram-chat'), '777');
+    await click(page, 'telegram-save');
+    await vi.advanceTimersByTimeAsync(399);
+
+    const chat = page.q('telegram-chat') as HTMLElement & {readonly: boolean; disabled: boolean};
+
+    expect(chat.readonly).toBe(true);
+    expect(chat.disabled).toBe(false);
+    expect(off(page, 'telegram-test')).toBe(true);
+    expect(text(page, 'channel-telegram')).not.toContain('Saving');
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(chat.disabled).toBe(true);
+    expect(text(page, 'channel-telegram')).toContain('Saving');
+
+    release();
+    await vi.waitFor(() => expect(page.has('telegram-saved')).toBe(true));
+    expect(chat.readonly).toBe(false);
+    expect(chat.disabled).toBe(false);
+  });
+
+  it('does not grey the card or say "Sending" or "Searching" for a test or a search that is answered at once', async () => {
+    fakeTimers();
+
+    const page = open(configured());
+
+    await ready(page);
+
+    const seen = watch(page, 'channel-telegram');
+
+    await click(page, 'telegram-test');
+    await vi.waitFor(() => expect(page.has('telegram-test-result')).toBe(true));
+    await click(page, 'telegram-find-chat');
+    await vi.waitFor(() => expect(page.count('telegram-chats')).toBe(1));
+    await vi.advanceTimersByTimeAsync(0);
+    seen.stop();
+
+    expect(looks(seen.changes)).toEqual([]);
+    expect(seen.texts.filter((value) => /Sending|Searching/.test(value))).toEqual([]);
+  });
+});
+
+describe('the general settings, asked at once', () => {
+  it('lets two quick changes both go, the second with the first in it, and never greys the card', async () => {
+    fakeTimers();
+
+    let release = (): void => {};
+    const page = open((backend) => {
+      backend.settingsGate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    });
+
+    await ready(page);
+
+    const seen = watch(page, 'general-card');
+
+    await choose(page.q('general-language'), 'ru');
+    (page.q('general-restart') as HTMLElement & {checked: boolean}).checked = false;
+    page.q('general-restart').dispatchEvent(new Event('change', {bubbles: true}));
+    await settled();
+
+    expect(page.posted('settings')).toEqual([{language: 'ru', restartNotice: true}]);
+    expect((page.q('general-restart') as HTMLElement & {checked: boolean}).checked).toBe(false);
+
+    release();
+    await vi.waitFor(() => expect(page.posted('settings')).toHaveLength(2));
+    await vi.waitFor(() => expect(page.has('general-saved')).toBe(true));
+    await vi.advanceTimersByTimeAsync(0);
+    seen.stop();
+
+    expect(page.posted('settings')[1]).toEqual({language: 'ru', restartNotice: false});
+    expect(looks(seen.changes)).toEqual([]);
+    expect((page.q('general-restart') as HTMLElement & {checked: boolean}).checked).toBe(false);
+    expect((page.q('general-language') as HTMLElement & {value: string}).value).toBe('ru');
+  });
+
+  it('is not undone by a read that was asked for before the change and answers after it', async () => {
+    fakeTimers();
+
+    let release = (): void => {};
+    const page = open();
+
+    await ready(page);
+    current!.stateGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await vi.advanceTimersByTimeAsync(5000);
+    await vi.waitFor(() => expect(page.count('state')).toBe(2));
+
+    await choose(page.q('general-language'), 'ru');
+    await vi.waitFor(() => expect(page.has('general-saved')).toBe(true));
+
+    current!.stateGate = null;
+    release();
+    await vi.advanceTimersByTimeAsync(50);
+
+    expect((page.q('general-language') as HTMLElement & {value: string}).value).toBe('ru');
+  });
+
+  it('shows what the device holds when it did not take a change', async () => {
+    const page = open((backend) => {
+      backend.general = json({error: 'invalid'}, 422);
+    });
+
+    await ready(page);
+    (page.q('general-restart') as HTMLElement & {checked: boolean}).checked = false;
+    page.q('general-restart').dispatchEvent(new Event('change', {bubbles: true}));
+    await vi.waitFor(() => expect(page.has('general-failed')).toBe(true));
+
+    expect((page.q('general-restart') as HTMLElement & {checked: boolean}).checked).toBe(true);
   });
 });

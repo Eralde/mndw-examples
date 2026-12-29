@@ -46,6 +46,35 @@ let removing = $state<Record<string, boolean>>({});
 let problems = $state<Record<string, string>>({});
 let formProblem = $state<string | null>(null);
 let working = $state<'save' | 'switch' | 'test' | 'chats' | 'discard' | null>(null);
+// A device answers in a few milliseconds, and a card that greys out for that long blinks. Nothing shows that the device
+// is being asked until it has taken `SLOW_MS`.
+const SLOW_MS = 400;
+let slow = $state(false);
+// Presses of Save, Cancel, Test and Find chat while the switch is asked: they are not lost, and they run once, after
+// the answer.
+type Press = 'save' | 'cancel' | 'test' | 'find';
+let queued: Press[] = [];
+
+$effect(() => {
+  slow = false;
+
+  if (working === null) {
+    return;
+  }
+
+  const timer = setTimeout(() => {
+    slow = true;
+  }, SLOW_MS);
+
+  return () => clearTimeout(timer);
+});
+
+// What the card shows of a request that is running: nothing until it is slow.
+const waiting = $derived(working !== null && slow);
+// A save takes the form's values back from the answer, so nothing typed while it runs may be taken.
+const saving = $derived(working === 'save');
+// Whether a press that starts something can start it now.
+const free = $derived(working === null);
 // What the switch was pressed to while the device is asked, and why the last press did not go through. The switch is
 // no part of the form: it takes effect at once and leaves what is typed alone.
 let pendingEnabled = $state<boolean | null>(null);
@@ -124,7 +153,7 @@ const missing = $derived.by((): string[] => {
 });
 // A new address leaves the secrets that are set empty until they are typed again or removed.
 const repeatsMissing = $derived(secrets.some(needsRepeat));
-const canSave = $derived(dirty && working === null && !repeatsMissing && !(needsAll && missing.length > 0));
+const canSave = $derived(dirty && !repeatsMissing && !(needsAll && missing.length > 0));
 
 const status = $derived.by((): 'setup' | 'off' | 'on' | 'waiting' | 'stopped' => {
   if (!channel.configured) {
@@ -138,8 +167,9 @@ const status = $derived.by((): 'setup' | 'off' | 'on' | 'waiting' | 'stopped' =>
   return channel.waiting > 0 ? 'waiting' : 'on';
 });
 
+const canTest = $derived(!dirty && channel.configured && !noWget);
 const canFind = $derived(
-  id === 'telegram' && working === null
+  id === 'telegram' && !noWget
     && ((typed.token ?? '') !== '' || (channel.secrets.token === true && !mustRepeat && removing.token !== true)),
 );
 
@@ -169,6 +199,10 @@ const fieldHint = (field: FieldDef): string => field.hint === true ? i18n.t(`hin
 // and after a save that went through. The focus goes to the confirmation, or to the field that was refused, or back to
 // Save.
 async function save(): Promise<void> {
+  if (!canSave || !free) {
+    return;
+  }
+
   const outcome = await submit();
 
   if (outcome === 'saved') {
@@ -270,18 +304,61 @@ async function flip(event: Event): Promise<void> {
   working = null;
   pendingEnabled = null;
 
-  if (reply?.ok === true) {
-    return;
+  if (reply?.ok !== true) {
+    switchProblem = switchFailure(next, reply);
   }
 
+  await runQueued();
+}
+
+const switchFailure = (next: boolean, reply: Reply<ChannelState> | null): string => {
   const lead = i18n.t(next ? 'switch.failed-on' : 'switch.failed-off');
 
   if (reply === null) {
-    switchProblem = `${lead} ${i18n.t('error.service')}`;
+    return `${lead} ${i18n.t('error.service')}`;
   } else if (!reply.ok && reply.failure.code !== null && reply.failure.field !== null) {
-    switchProblem = `${lead} ${fieldReasonText(id, reply.failure.code, i18n)}`;
-  } else if (!reply.ok) {
-    switchProblem = `${lead} ${failureText(reply.failure, i18n, 'request')}`;
+    return `${lead} ${fieldReasonText(id, reply.failure.code, i18n)}`;
+  }
+
+  return `${lead} ${reply.ok ? '' : failureText(reply.failure, i18n, 'request')}`.trim();
+};
+
+// A press of one of the four buttons: it starts at once when nothing is asked, waits for the answer of the switch, and
+// is dropped while anything else is asked (the button does not look pressable then, once the device is slow).
+const press = (kind: Press): void => {
+  if (working === 'switch') {
+    if (!queued.includes(kind)) {
+      queued.push(kind);
+    }
+  } else if (free) {
+    void run(kind);
+  }
+};
+
+const run = async (kind: Press): Promise<void> => {
+  if (kind === 'save') {
+    await save();
+  } else if (kind === 'cancel') {
+    cancel();
+  } else if (kind === 'test') {
+    await test();
+  } else {
+    await findChat();
+  }
+};
+
+// Each waiting press runs only if its button would be pressable now.
+async function runQueued(): Promise<void> {
+  const todo = queued;
+
+  queued = [];
+
+  for (const kind of todo) {
+    const pressable = kind === 'save' ? canSave : kind === 'cancel' ? dirty : kind === 'test' ? canTest : canFind;
+
+    if (pressable && free) {
+      await run(kind);
+    }
   }
 }
 
@@ -316,6 +393,10 @@ async function toggleSetup(): Promise<void> {
 }
 
 async function test(): Promise<void> {
+  if (!canTest || !free) {
+    return;
+  }
+
   working = 'test';
   testResult = null;
 
@@ -337,6 +418,10 @@ async function test(): Promise<void> {
 }
 
 async function findChat(): Promise<void> {
+  if (!canFind || !free) {
+    return;
+  }
+
   working = 'chats';
   chats = null;
   chatsProblem = null;
@@ -374,6 +459,10 @@ async function useChat(chat: Chat): Promise<void> {
 }
 
 async function discard(): Promise<void> {
+  if (!free) {
+    return;
+  }
+
   working = 'discard';
   await onDiscard();
   working = null;
@@ -435,8 +524,8 @@ const chatKind = (type: string): string => {
       <mndw-switch
         data-testid={`${id}-enabled`}
         checked={switchedOn}
-        disabled={working !== null && working !== 'switch'}
-        aria-busy={working === 'switch' ? 'true' : 'false'}
+        disabled={waiting && working !== 'switch'}
+        aria-busy={waiting && working === 'switch' ? 'true' : 'false'}
         onchange={(event: Event) => void flip(event)}
       >{i18n.t('channel.enabled')}</mndw-switch>
       {#if switchProblem !== null}
@@ -463,8 +552,15 @@ const chatKind = (type: string): string => {
             class="narrow"
             data-testid={`${id}-${field.name}`}
             value={values[field.name] ?? ''}
-            disabled={working !== null}
+            disabled={waiting && saving}
             onchange={(event: Event) => {
+              // The save in flight takes its answer's values: a choice made now would be thrown away.
+              if (saving) {
+                (event.currentTarget as MndwSelect).value = values[field.name] ?? '';
+
+                return;
+              }
+
               values = {...values, [field.name]: (event.currentTarget as MndwSelect).value};
               touched(field.name);
             }}
@@ -486,7 +582,8 @@ const chatKind = (type: string): string => {
             autocomplete="off"
             placeholder={field.placeholder ?? ''}
             value={values[field.name] ?? ''}
-            disabled={working !== null}
+            readonly={saving}
+            disabled={waiting && saving}
             oninput={(event: Event) => {
               values = {...values, [field.name]: valueOf(event)};
               touched(field.name);
@@ -513,24 +610,24 @@ const chatKind = (type: string): string => {
       <mndw-button
         variant="primary"
         data-testid={`${id}-save`}
-        disabled={!canSave}
-        onclick={() => void save()}
+        disabled={!canSave || waiting}
+        onclick={() => press('save')}
       >{i18n.t('action.save')}</mndw-button>
       <mndw-button
         variant="secondary"
         data-testid={`${id}-cancel`}
-        disabled={!dirty || working !== null}
-        onclick={cancel}
+        disabled={!dirty || waiting}
+        onclick={() => press('cancel')}
       >{i18n.t('action.cancel')}</mndw-button>
       <mndw-button
         variant="secondary"
         data-testid={`${id}-test`}
-        disabled={dirty || !channel.configured || working !== null || noWget}
-        onclick={() => void test()}
+        disabled={!canTest || waiting}
+        onclick={() => press('test')}
       >{i18n.t('action.test')}</mndw-button>
-      {#if working === 'save'}
+      {#if waiting && working === 'save'}
         <span class="hint">{i18n.t('save.saving')}</span>
-      {:else if working === 'test'}
+      {:else if waiting && working === 'test'}
         <span
           class="hint"
           data-testid={`${id}-testing`}
@@ -599,7 +696,7 @@ const chatKind = (type: string): string => {
           size="sm"
           variant="secondary"
           data-testid={`${id}-discard`}
-          disabled={working !== null}
+          disabled={waiting}
           onclick={() => void discard()}
         >{i18n.t('action.discard')}</mndw-button>
       </div>
@@ -613,8 +710,12 @@ const chatKind = (type: string): string => {
     variant="secondary"
     data-testid={`${id}-${field.name}-remove`}
     aria-label={i18n.t('action.remove-named', {field: fieldLabel(field)})}
-    disabled={working !== null}
+    disabled={waiting}
     onclick={() => {
+      if (saving) {
+        return;
+      }
+
       removing = {...removing, [field.name]: true};
       typed = {...typed, [field.name]: ''};
       changing = {...changing, [field.name]: false};
@@ -663,7 +764,8 @@ const chatKind = (type: string): string => {
         autocomplete="new-password"
         placeholder={field.placeholder ?? ''}
         value={typed[field.name] ?? ''}
-        disabled={working !== null}
+        readonly={saving}
+        disabled={waiting && saving}
         oninput={(event: Event) => {
           typed = {...typed, [field.name]: valueOf(event)};
           touched(field.name);
@@ -684,8 +786,12 @@ const chatKind = (type: string): string => {
         size="sm"
         variant="secondary"
         data-testid={`${id}-${field.name}-change`}
-        disabled={working !== null}
+        disabled={waiting}
         onclick={() => {
+          if (saving) {
+            return;
+          }
+
           changing = {...changing, [field.name]: true};
           touched();
           void focusIn(`${id}-${field.name}`);
@@ -702,10 +808,10 @@ const chatKind = (type: string): string => {
       size="sm"
       variant="secondary"
       data-testid="telegram-find-chat"
-      disabled={!canFind || noWget}
-      onclick={() => void findChat()}
+      disabled={!canFind || waiting}
+      onclick={() => press('find')}
     >{i18n.t('action.find-chat')}</mndw-button>
-    {#if working === 'chats'}
+    {#if waiting && working === 'chats'}
       <span
         class="hint"
         data-testid="telegram-searching"

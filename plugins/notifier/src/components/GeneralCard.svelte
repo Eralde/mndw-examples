@@ -11,16 +11,59 @@ interface Props {
   onSave: (general: {language: Language; restartNotice: boolean}) => Promise<boolean>;
 }
 
-let {language, restartNotice, i18n, onSave}: Props = $props();
+let {language: saved, restartNotice: savedNotice, i18n, onSave}: Props = $props();
 
-let saving = $state(false);
+// A device answers in a few milliseconds, so the card does not wait for it: what is chosen shows at once, and a change
+// made while an earlier one is on its way goes after it, with both values in it.
+const SLOW_MS = 400;
+
+// svelte-ignore state_referenced_locally
+let language = $state<Language>(saved);
+// svelte-ignore state_referenced_locally
+let restartNotice = $state(savedNotice);
 let outcome = $state<'saved' | 'failed' | null>(null);
+let sending = false;
+let again = false;
 
-async function save(next: {language: Language; restartNotice: boolean}): Promise<void> {
-  saving = true;
-  outcome = null;
-  outcome = await onSave(next) ? 'saved' : 'failed';
-  saving = false;
+// What the device holds is taken in again whenever nothing of the card's own is on its way.
+$effect(() => {
+  const held = {language: saved, restartNotice: savedNotice};
+
+  if (!sending) {
+    language = held.language;
+    restartNotice = held.restartNotice;
+  }
+});
+
+async function save(): Promise<void> {
+  if (sending) {
+    again = true;
+
+    return;
+  }
+
+  sending = true;
+
+  // An earlier "Saved" stays until the new answer is slow: it is replaced by the answer, not cleared and set again.
+  const timer = setTimeout(() => {
+    outcome = null;
+  }, SLOW_MS);
+  let ok = true;
+
+  do {
+    again = false;
+    ok = await onSave({language, restartNotice});
+  } while (again);
+
+  clearTimeout(timer);
+  sending = false;
+  outcome = ok ? 'saved' : 'failed';
+
+  if (!ok) {
+    // The device did not take it: the card shows what the device holds.
+    language = saved;
+    restartNotice = savedNotice;
+  }
 }
 </script>
 
@@ -43,11 +86,9 @@ async function save(next: {language: Language; restartNotice: boolean}): Promise
     <mndw-select
       data-testid="general-language"
       value={language}
-      disabled={saving}
       onchange={(event: Event) => {
-        const value = (event.currentTarget as MndwSelect).value === 'ru' ? 'ru' : 'en';
-
-        void save({language: value, restartNotice});
+        language = (event.currentTarget as MndwSelect).value === 'ru' ? 'ru' : 'en';
+        void save();
       }}
     >
       <mndw-option value="en">{i18n.t('general.language.en')}</mndw-option>
@@ -58,8 +99,10 @@ async function save(next: {language: Language; restartNotice: boolean}): Promise
   <mndw-switch
     data-testid="general-restart"
     checked={restartNotice}
-    disabled={saving}
-    onchange={(event: Event) => void save({language, restartNotice: (event.currentTarget as MndwSwitch).checked})}
+    onchange={(event: Event) => {
+      restartNotice = (event.currentTarget as MndwSwitch).checked;
+      void save();
+    }}
   >{i18n.t('general.restart')}</mndw-switch>
   <p class="hint">{i18n.t('general.restart-hint')}</p>
 

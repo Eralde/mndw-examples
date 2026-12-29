@@ -25,6 +25,8 @@ export interface Backend {
   discard: Response | null;
   /** While set, a test waits for it before it answers. */
   testGate: Promise<void> | null;
+  /** While set, a save of the general settings waits for it before it answers. */
+  settingsGate: Promise<void> | null;
   /** While set, a save waits for it before it answers. */
   saveGate: Promise<void> | null;
   /** While set, a read of the state waits for it, and answers with the state as it was when it was asked. */
@@ -43,6 +45,7 @@ export function backendWith(change?: (backend: Backend) => void): Backend {
     discard: null,
     testGate: null,
     saveGate: null,
+    settingsGate: null,
     stateGate: null,
     down: null,
   };
@@ -115,7 +118,9 @@ export function mountPage(state: Backend): Mounted {
       return gate === null ? state.state : asked;
     },
     'diagnostics': () => state.diagnostics,
-    'settings': (call) => {
+    'settings': async (call) => {
+      await state.settingsGate;
+
       if (state.general !== null) {
         return state.general;
       }

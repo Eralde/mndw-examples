@@ -13,6 +13,8 @@ a new client) are not part of it yet.
 - Telegram, ntfy and a webhook, each with its own settings. A channel that is not set up has no switch: fill in what
   it needs and Save, and that first save turns it on. After that the switch works at once, without Save or Cancel, and
   leaves what you typed in the fields alone. If the device refuses, the switch goes back and the card says why.
+  The page shows that it waits for the device (a busy switch, buttons waiting) only when the device takes more than
+  about 0.4 s; a press of Save, Cancel, Test or Find chat while the switch is asked runs once, after the answer.
 - Turning a channel off keeps its waiting messages; turning it on sends them. Turning it off and on again also lifts a
   stop (a wrong token, say) and tries again at once, but does not give back the pause between two messages or the
   hourly limit.
