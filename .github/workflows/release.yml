@@ -26,11 +26,11 @@ jobs:
           name: router-archives
           path: archives
 
-      - name: Require all fifteen plugin archives
+      - name: Require all sixteen plugin archives
         run: |
           set -eu
           count="$(find archives -maxdepth 1 -type f -name '*.zip' | wc -l)"
-          test "$count" -eq 15
+          test "$count" -eq 16
 
       - name: Publish GitHub release
         env:

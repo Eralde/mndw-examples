@@ -1,0 +1,42 @@
+{
+  "channels": {
+    "ntfy": {
+      "configured": false,
+      "enabled": false,
+      "priority": 3,
+      "proxy": "",
+      "secrets": {
+        "token": false,
+        "topic": false
+      },
+      "server": "https://ntfy.sh",
+      "waiting": 0
+    },
+    "telegram": {
+      "api": "https://api.telegram.org",
+      "chat": "",
+      "configured": false,
+      "enabled": false,
+      "proxy": "",
+      "secrets": {
+        "token": false
+      },
+      "waiting": 0
+    },
+    "webhook": {
+      "configured": false,
+      "enabled": false,
+      "label": "device",
+      "proxy": "",
+      "secrets": {
+        "header": false,
+        "url": false
+      },
+      "waiting": 0
+    }
+  },
+  "language": "en",
+  "now": 0,
+  "restartNotice": true,
+  "wget": "wget-ssl"
+}

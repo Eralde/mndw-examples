@@ -85,7 +85,8 @@ jobs:
       - name: Test every Go backend
         run: |
           set -eu
-          for backend in plugins/*/backend; do
+          for module in plugins/*/backend/go.mod; do
+            backend="${module%/go.mod}"
             echo "==> $backend"
             (cd "$backend" && GOWORK=off go test ./...)
           done
@@ -93,7 +94,7 @@ jobs:
       - name: Validate every plugin
         run: |
           set -eu
-          for plugin in ping-widget device-traffic-widget iperf-widget smart-page device-backup; do
+          for plugin in ping-widget device-traffic-widget iperf-widget smart-page device-backup notifier; do
             pnpm exec mndw validate "plugins/$plugin"
           done
 
@@ -120,4 +121,4 @@ jobs:
       - name: Test plugin backends under BusyBox ash
         run: >-
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/src" -w /src
-          golang:1.26-alpine sh -c 'set -eu; for b in plugins/*/backend; do (cd "$b" && GOWORK=off go test ./...); done'
+          golang:1.26-alpine sh -c 'set -eu; for m in plugins/*/backend/go.mod; do b="${m%/go.mod}"; (cd "$b" && GOWORK=off go test ./...); done'

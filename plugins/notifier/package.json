@@ -1,0 +1,25 @@
+{
+  "name": "notifier",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "mndw": {
+    "backendAssets": ["backend/notify.sh"]
+  },
+  "scripts": {
+    "test": "vitest run && node test/backend/run.js && node --test test/script/notify.test.js",
+    "test-backend": "node test/backend/run.js",
+    "test-script": "node --test test/script/notify.test.js"
+  },
+  "devDependencies": {
+    "@mndw/cli": "^0.8.0",
+    "@mndw/sdk": "^0.8.0",
+    "@mndw/ui": "^0.8.0",
+    "@sveltejs/vite-plugin-svelte": "^5.1.1",
+    "@types/node": "^22.19.15",
+    "happy-dom": "^20.11.1",
+    "svelte": "^5.56.8",
+    "vite": "^6.4.3",
+    "vitest": "^3.2.7"
+  }
+}

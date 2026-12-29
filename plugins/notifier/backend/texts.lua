@@ -1,0 +1,4 @@
+-- Made by scripts/sync-texts.mjs from i18n/en.json and i18n/ru.json: change the catalogs, not this file.
+local mndw = require("mndw")
+
+return mndw.json.decode([==[{"en":{"message.test":"Test message from the device {device}. If you can read this, the channel works.","message.restarted":"The device {device} restarted {age} ago.","message.summary":"{count} messages were waiting. The oldest waited {age}.","message.summary-more":"{count} older messages did not fit and are not shown.","unit.minutes":"min","unit.hours":"h"},"ru":{"message.test":"Пробное сообщение с устройства {device}. Если вы его читаете, канал работает.","message.restarted":"Устройство {device} перезагрузилось {age} назад.","message.summary":"Сообщений в очереди: {count}. Самое старое ждало {age}.","message.summary-more":"Не поместилось старых сообщений: {count}.","unit.minutes":"мин","unit.hours":"ч"}}]==])

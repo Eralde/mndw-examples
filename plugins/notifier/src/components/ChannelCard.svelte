@@ -1,0 +1,854 @@
+<script lang="ts">
+import {tick} from 'svelte';
+import type {Translator} from '@mndw/sdk';
+import type {MndwInput, MndwSelect, MndwSwitch} from '@mndw/ui';
+import type {ChannelInput, ChannelState, Chat, ChatSearch, Reply, SendResult} from '../model/api';
+import {type ChannelDef, type FieldDef, plainFieldsOf, secretsOf} from '../model/channels';
+import {failureText, fieldReasonText, sendReasonText} from '../model/error-text';
+import {formatMoment, formatSpan} from '../model/format';
+
+interface Props {
+  def: ChannelDef;
+  /** What the device holds for the channel; it changes with every poll. */
+  channel: ChannelState;
+  /** The device's clock when `channel` was read. */
+  now: number;
+  i18n: Translator;
+  /** The device has no wget that can use HTTPS: nothing can be sent. */
+  noWget: boolean;
+  onSave: (input: ChannelInput) => Promise<Reply<ChannelState>>;
+  onTest: () => Promise<Reply<SendResult>>;
+  onDiscard: () => Promise<boolean>;
+  onFindChats: (input: {token?: string; api: string; proxy: string}) => Promise<Reply<ChatSearch>>;
+}
+
+let {def, channel, now, i18n, noWget, onSave, onTest, onDiscard, onFindChats}: Props = $props();
+
+// The channel is fixed for the life of the card.
+// svelte-ignore state_referenced_locally
+const secrets = secretsOf(def);
+// svelte-ignore state_referenced_locally
+const plain = plainFieldsOf(def);
+// svelte-ignore state_referenced_locally
+const id = def.id;
+
+// The form starts from what the device holds and follows the answers of its own saves, not the polls: a poll must
+// not take away what someone is typing.
+// svelte-ignore state_referenced_locally
+let enabled = $state(channel.enabled);
+// svelte-ignore state_referenced_locally
+let values = $state<Record<string, string>>({...channel.values});
+let typed = $state<Record<string, string>>({});
+// The person pressed Change on a secret that is set.
+let changing = $state<Record<string, boolean>>({});
+// The person pressed Remove on a secret that is set: it leaves the device with Save, and Cancel takes it back.
+let removing = $state<Record<string, boolean>>({});
+let problems = $state<Record<string, string>>({});
+let formProblem = $state<string | null>(null);
+let working = $state<'save' | 'test' | 'chats' | 'discard' | null>(null);
+let justSaved = $state(false);
+let testResult = $state<{ok: boolean; text: string} | null>(null);
+let chats = $state<Chat[] | null>(null);
+let chatsProblem = $state<string | null>(null);
+// A channel that is not set up shows one line until the person opens it; one that is set up is always open.
+let opened = $state(false);
+let fields = $state<HTMLElement | null>(null);
+let root = $state<HTMLElement | null>(null);
+const isOpen = $derived(opened || channel.configured);
+
+const adopt = (next: ChannelState): void => {
+  enabled = next.enabled;
+  values = {...next.values};
+  typed = {};
+  changing = {};
+  removing = {};
+  problems = {};
+};
+
+const trimmed = (name: string): string => (values[name] ?? '').trim();
+
+// The address of a channel, and the proxy it goes through, are the places its secrets are sent to: a proxy sees all of
+// a request that goes to a plain http address.
+const addressChanged = $derived(
+  (def.address !== undefined && trimmed(def.address) !== channel.values[def.address])
+    || trimmed('proxy') !== channel.values.proxy,
+);
+const replacesAddress = $derived(def.secretAddress !== undefined && (typed[def.secretAddress] ?? '') !== '');
+// A new address means the secrets that went to the old one must be typed again.
+const mustRepeat = $derived(addressChanged || replacesAddress);
+// A secret that is set, and is neither typed again nor removed, must be one or the other when the place it goes to
+// changed.
+const needsRepeat = (field: FieldDef): boolean => {
+  return mustRepeat && channel.secrets[field.name] === true && (typed[field.name] ?? '') === ''
+    && removing[field.name] !== true;
+};
+const secretShown = (field: FieldDef): boolean => {
+  return channel.secrets[field.name] !== true || changing[field.name] === true || mustRepeat;
+};
+const plainChanged = $derived(plain.some((field) => trimmed(field.name) !== channel.values[field.name]));
+const dirty = $derived(
+  enabled !== channel.enabled || plainChanged || secrets.some((field) => (typed[field.name] ?? '') !== '')
+    || mustRepeat || secrets.some((field) => removing[field.name] === true),
+);
+
+// What a channel that is turned on still lacks: a required value that is empty, or a required secret that is neither
+// set nor typed.
+const missing = $derived.by((): string[] => {
+  const names: string[] = [];
+
+  for (const field of plain) {
+    if ((field.name === 'chat' || field.name === 'label') && trimmed(field.name) === '') {
+      names.push(field.name);
+    }
+  }
+
+  for (const field of secrets) {
+    const typedHere = (typed[field.name] ?? '') !== '';
+    const kept = channel.secrets[field.name] === true && !mustRepeat && removing[field.name] !== true;
+
+    if (field.optional !== true && !typedHere && !kept) {
+      names.push(field.name);
+    }
+  }
+
+  return names;
+});
+// A new address leaves the secrets that are set empty until they are typed again or removed.
+const repeatsMissing = $derived(secrets.some(needsRepeat));
+const canSave = $derived(dirty && working === null && !repeatsMissing && !(enabled && missing.length > 0));
+
+const status = $derived.by((): 'setup' | 'off' | 'on' | 'waiting' | 'stopped' => {
+  if (!channel.configured) {
+    return 'setup';
+  } else if (!channel.enabled) {
+    return 'off';
+  } else if (channel.stopped !== null) {
+    return 'stopped';
+  }
+
+  return channel.waiting > 0 ? 'waiting' : 'on';
+});
+
+const canFind = $derived(
+  id === 'telegram' && working === null
+    && ((typed.token ?? '') !== '' || (channel.secrets.token === true && !mustRepeat && removing.token !== true)),
+);
+
+const lastErrorText = $derived(
+  channel.lastError === null ? null : sendReasonText(channel.lastError.code, channel.lastError.http, i18n),
+);
+const nextTry = $derived(channel.nextTryAt === null ? null : channel.nextTryAt - now);
+
+const touched = (name?: string): void => {
+  justSaved = false;
+  testResult = null;
+  formProblem = null;
+
+  if (name !== undefined && problems[name] !== undefined) {
+    const {[name]: _gone, ...rest} = problems;
+
+    problems = rest;
+  }
+};
+
+const valueOf = (event: Event): string => (event.currentTarget as MndwInput).value;
+
+const fieldLabel = (field: FieldDef): string => i18n.t(`field.${id}.${field.name}`);
+const fieldHint = (field: FieldDef): string => field.hint === true ? i18n.t(`hint.${id}.${field.name}`) : '';
+
+// What the person pressed Save on has to keep the focus somewhere: the Save button is disabled while the request runs
+// and after a save that went through. The focus goes to the confirmation, or to the field that was refused, or back to
+// Save.
+async function save(): Promise<void> {
+  const outcome = await submit();
+
+  if (outcome === 'saved') {
+    await focusIn(`${id}-saved`);
+  } else if (outcome === 'failed') {
+    await focusIn(`${id}-save`);
+  } else {
+    await focusIn(`${id}-${outcome}`);
+  }
+}
+
+async function submit(): Promise<'saved' | 'failed' | string> {
+  // The card that Save was pressed in stays open, whatever the answer says about the channel being set up.
+  opened = true;
+  working = 'save';
+  problems = {};
+  formProblem = null;
+  justSaved = false;
+
+  const inputSecrets: Record<string, string> = {};
+
+  for (const field of secrets) {
+    const value = typed[field.name] ?? '';
+
+    if (value !== '') {
+      inputSecrets[field.name] = value;
+    }
+  }
+
+  const input: ChannelInput = {
+    id,
+    enabled,
+    values: Object.fromEntries(
+      plain.map((field) => [field.name, field.name === 'priority' ? Number(values[field.name]) : trimmed(field.name)]),
+    ),
+    secrets: inputSecrets,
+    removeSecrets: secrets.filter((field) => removing[field.name] === true).map((field) => field.name),
+  };
+  let reply: Reply<ChannelState>;
+
+  try {
+    reply = await onSave(input);
+  } catch {
+    working = null;
+    formProblem = i18n.t('error.service');
+
+    return 'failed';
+  }
+
+  working = null;
+
+  if (reply.ok) {
+    adopt(reply.value);
+    justSaved = true;
+    testResult = null;
+
+    return 'saved';
+  }
+
+  const {failure} = reply;
+
+  if (failure.code !== null && failure.field !== null) {
+    problems = {[failure.field]: fieldReasonText(id, failure.code, i18n)};
+
+    return failure.field;
+  }
+
+  formProblem = failureText(failure, i18n);
+
+  return 'failed';
+}
+
+function cancel(): void {
+  adopt(channel);
+  touched();
+
+  // The Cancel button is disabled now, so the focus goes to the first thing of the card that can take it.
+  if (channel.configured) {
+    void tick().then(() => fields?.querySelector<HTMLElement>('mndw-input, mndw-select, mndw-button')?.focus());
+  }
+
+  // What was never set up goes back to its line, and the focus goes with it: the button that had it is hidden now.
+  if (!channel.configured) {
+    opened = false;
+    void tick().then(() => root?.querySelector<HTMLElement>(`[data-testid="${id}-setup"]`)?.focus());
+  }
+}
+
+const focusIn = async (testId: string): Promise<void> => {
+  await tick();
+  fields?.querySelector<HTMLElement>(`[data-testid="${testId}"]`)?.focus();
+};
+
+async function toggleSetup(): Promise<void> {
+  opened = !opened;
+
+  if (opened) {
+    await tick();
+    fields?.querySelector<HTMLElement>('mndw-input, mndw-select')?.focus();
+  }
+}
+
+async function test(): Promise<void> {
+  working = 'test';
+  testResult = null;
+
+  try {
+    const reply = await onTest();
+
+    if (!reply.ok) {
+      testResult = {ok: false, text: failureText(reply.failure, i18n, 'request')};
+    } else if (reply.value.ok) {
+      testResult = {ok: true, text: i18n.t('test.sent')};
+    } else {
+      testResult = {ok: false, text: sendReasonText(reply.value.code, reply.value.http, i18n)};
+    }
+  } catch {
+    testResult = {ok: false, text: i18n.t('error.service')};
+  }
+
+  working = null;
+}
+
+async function findChat(): Promise<void> {
+  working = 'chats';
+  chats = null;
+  chatsProblem = null;
+
+  const token = (typed.token ?? '') === '' ? undefined : typed.token;
+
+  try {
+    const reply = await onFindChats({...(token === undefined ? {} : {token}), api: trimmed('api'),
+      proxy: trimmed('proxy')});
+
+    if (!reply.ok) {
+      chatsProblem = reply.failure.code !== null && reply.failure.field !== null
+        ? fieldReasonText(id, reply.failure.code, i18n)
+        : failureText(reply.failure, i18n, 'request');
+    } else if (reply.value.ok) {
+      chats = reply.value.chats;
+    } else {
+      // The device failed to ask, which is not a message that could not be sent.
+      chatsProblem = reply.value.code === 'internal'
+        ? i18n.t('chats.failed')
+        : sendReasonText(reply.value.code, reply.value.http, i18n);
+    }
+  } catch {
+    chatsProblem = i18n.t('error.service');
+  }
+
+  working = null;
+}
+
+async function useChat(chat: Chat): Promise<void> {
+  values = {...values, chat: chat.id};
+  chats = null;
+  touched('chat');
+  await focusIn(`${id}-chat`);
+}
+
+async function discard(): Promise<void> {
+  working = 'discard';
+  await onDiscard();
+  working = null;
+}
+
+// The secrets whose removal has a sentence of its own.
+const CHANNEL_REMOVING: ReadonlySet<string> = new Set(['telegram.token']);
+
+const chatKind = (type: string): string => {
+  return ['private', 'group', 'supergroup', 'channel'].includes(type) ? i18n.t(`chats.type.${type}`) : type;
+};
+</script>
+
+<section
+  class="card"
+  aria-labelledby={`${id}-title`}
+  data-testid={`channel-${id}`}
+  bind:this={root}
+>
+  <div class="head">
+    <h2
+      id={`${id}-title`}
+      class="mndw-type-heading-3"
+    >
+      {i18n.t(`channel.${id}`)}
+    </h2>
+    <span
+      class={[
+        'mndw-badge',
+        status === 'on' && 'mndw-badge--success',
+        status === 'waiting' && 'mndw-badge--warning',
+        status === 'stopped' && 'mndw-badge--danger',
+      ]}
+      data-testid={`${id}-status`}
+      data-status={status}
+    >{i18n.t(`channel.status.${status}`)}</span>
+    {#if !channel.configured}
+      <mndw-button
+        size="sm"
+        variant={isOpen ? 'secondary' : 'primary'}
+        data-testid={`${id}-setup`}
+        aria-expanded={isOpen ? 'true' : 'false'}
+        aria-controls={`${id}-fields`}
+        onclick={() => void toggleSetup()}
+      >{i18n.t('action.set-up')}</mndw-button>
+    {/if}
+  </div>
+
+  <p class="hint">{i18n.t(`channel.${id}.about`)}</p>
+
+  <div
+    id={`${id}-fields`}
+    class="fields"
+    data-testid={`${id}-fields`}
+    hidden={!isOpen}
+    bind:this={fields}
+  >
+    <mndw-switch
+      data-testid={`${id}-enabled`}
+      checked={enabled}
+      disabled={working !== null}
+      onchange={(event: Event) => {
+        enabled = (event.currentTarget as MndwSwitch).checked;
+        touched();
+      }}
+    >{i18n.t('channel.enabled')}</mndw-switch>
+
+    {#each def.fields as field (field.name)}
+      {#if field.secret === true}
+        {@render secretField(field)}
+      {:else if field.select !== undefined}
+        <mndw-field
+          class="field"
+          label={fieldLabel(field)}
+          error={problems[field.name] ?? ''}
+        >
+          <mndw-select
+            class="narrow"
+            data-testid={`${id}-${field.name}`}
+            value={values[field.name] ?? ''}
+            disabled={working !== null}
+            onchange={(event: Event) => {
+              values = {...values, [field.name]: (event.currentTarget as MndwSelect).value};
+              touched(field.name);
+            }}
+          >
+            {#each field.select as option (option)}
+              <mndw-option value={option}>{i18n.t(`${field.name}.${option}`)}</mndw-option>
+            {/each}
+          </mndw-select>
+        </mndw-field>
+      {:else}
+        <mndw-field
+          class="field"
+          label={fieldLabel(field)}
+          hint={fieldHint(field)}
+          error={problems[field.name] ?? (enabled && missing.includes(field.name) ? i18n.t('field-error.required') : '')}
+        >
+          <mndw-input
+            data-testid={`${id}-${field.name}`}
+            autocomplete="off"
+            placeholder={field.placeholder ?? ''}
+            value={values[field.name] ?? ''}
+            disabled={working !== null}
+            oninput={(event: Event) => {
+              values = {...values, [field.name]: valueOf(event)};
+              touched(field.name);
+            }}
+          ></mndw-input>
+        </mndw-field>
+        {#if id === 'telegram' && field.name === 'chat'}
+          {@render chatSearch()}
+        {/if}
+      {/if}
+    {/each}
+
+    {#if formProblem !== null}
+      <p
+        class="problem"
+        role="alert"
+        data-testid={`${id}-form-problem`}
+      >
+        {formProblem}
+      </p>
+    {/if}
+
+    <div class="actions">
+      <mndw-button
+        variant="primary"
+        data-testid={`${id}-save`}
+        disabled={!canSave}
+        onclick={() => void save()}
+      >{i18n.t('action.save')}</mndw-button>
+      <mndw-button
+        variant="secondary"
+        data-testid={`${id}-cancel`}
+        disabled={!dirty || working !== null}
+        onclick={cancel}
+      >{i18n.t('action.cancel')}</mndw-button>
+      <mndw-button
+        variant="secondary"
+        data-testid={`${id}-test`}
+        disabled={dirty || !channel.configured || working !== null || noWget}
+        onclick={() => void test()}
+      >{i18n.t('action.test')}</mndw-button>
+      {#if working === 'save'}
+        <span class="hint">{i18n.t('save.saving')}</span>
+      {:else if working === 'test'}
+        <span
+          class="hint"
+          data-testid={`${id}-testing`}
+        >{i18n.t('test.sending')}</span>
+      {:else if justSaved && !dirty}
+        <span
+          class="hint"
+          role="status"
+          tabindex="-1"
+          data-testid={`${id}-saved`}
+        >{i18n.t('save.saved')}</span>
+      {:else if dirty && enabled && missing.length > 0}
+        <span class="hint">{i18n.t('save.missing')}</span>
+      {:else if dirty && channel.configured}
+        <span class="hint">{i18n.t('save.unsaved')}</span>
+      {/if}
+    </div>
+
+    {#if testResult !== null}
+      <mndw-status-notice
+        tone={testResult.ok ? 'info' : 'error'}
+        data-testid={`${id}-test-result`}
+      >{testResult.text}</mndw-status-notice>
+    {/if}
+
+    <dl
+      class="state"
+      data-testid={`${id}-state`}
+    >
+      <div>
+        <dt>{i18n.t('state.last-ok')}</dt>
+        <dd data-testid={`${id}-last-ok`}>
+          {channel.lastOk === null ? i18n.t('state.never') : formatMoment(channel.lastOk, i18n)}
+        </dd>
+      </div>
+      <div>
+        <dt>{i18n.t('state.last-error')}</dt>
+        <dd data-testid={`${id}-last-error`}>
+          {#if channel.lastError === null || lastErrorText === null}
+            {i18n.t('state.none')}
+          {:else}
+            {lastErrorText}
+            <span class="when">{formatMoment(channel.lastError.at, i18n)}</span>
+          {/if}
+        </dd>
+      </div>
+    </dl>
+
+    {#if channel.waiting > 0}
+      <div
+        class="waiting"
+        data-testid={`${id}-waiting`}
+      >
+        <p>
+          <strong>{i18n.t('state.waiting', {count: channel.waiting})}</strong>
+          {#if channel.oldest !== null}
+            {i18n.t('state.oldest', {age: formatSpan(now - channel.oldest, i18n)})}
+          {/if}
+          {#if channel.stopped !== null}
+            {i18n.t('state.stopped')}
+          {:else if nextTry !== null && nextTry > 0}
+            {i18n.t('state.next-try', {age: formatSpan(nextTry, i18n)})}
+          {/if}
+        </p>
+        <mndw-button
+          size="sm"
+          variant="secondary"
+          data-testid={`${id}-discard`}
+          disabled={working !== null}
+          onclick={() => void discard()}
+        >{i18n.t('action.discard')}</mndw-button>
+      </div>
+    {/if}
+  </div>
+</section>
+
+{#snippet removeButton(field: FieldDef)}
+  <mndw-button
+    size="sm"
+    variant="secondary"
+    data-testid={`${id}-${field.name}-remove`}
+    aria-label={i18n.t('action.remove-named', {field: fieldLabel(field)})}
+    disabled={working !== null}
+    onclick={() => {
+      removing = {...removing, [field.name]: true};
+      typed = {...typed, [field.name]: ''};
+      changing = {...changing, [field.name]: false};
+      touched(field.name);
+      void focusIn(`${id}-${field.name}-removing`);
+    }}
+  >{i18n.t('action.remove')}</mndw-button>
+{/snippet}
+
+{#snippet secretField(field: FieldDef)}
+  {#if removing[field.name] === true}
+    <!-- The row takes the focus when Remove is pressed, so the sentence is read and the focus is not lost. -->
+    <div
+      class="secret removed"
+      tabindex="-1"
+      data-testid={`${id}-${field.name}-removing`}
+    >
+      <span class="label">{fieldLabel(field)}</span>
+      <p class="hint">
+        {
+          i18n.t(
+            CHANNEL_REMOVING.has(`${id}.${field.name}`) ? `secret.removing.${id}.${field.name}` : 'secret.removing',
+          )
+        }
+      </p>
+      {#if enabled && missing.includes(field.name)}
+        <p
+          class="problem"
+          data-testid={`${id}-${field.name}-needed`}
+        >
+          {i18n.t('field-error.required')}
+        </p>
+      {/if}
+    </div>
+  {:else if secretShown(field)}
+    <mndw-field
+      class="field"
+      label={fieldLabel(field)}
+      hint={mustRepeat && channel.secrets[field.name] === true ? i18n.t('secret.again') : fieldHint(field)}
+      error={problems[field.name]
+      ?? (enabled && !mustRepeat && missing.includes(field.name) ? i18n.t('field-error.required') : '')}
+    >
+      <mndw-input
+        data-testid={`${id}-${field.name}`}
+        type="password"
+        autocomplete="new-password"
+        placeholder={field.placeholder ?? ''}
+        value={typed[field.name] ?? ''}
+        disabled={working !== null}
+        oninput={(event: Event) => {
+          typed = {...typed, [field.name]: valueOf(event)};
+          touched(field.name);
+        }}
+      ></mndw-input>
+    </mndw-field>
+    {#if channel.secrets[field.name] === true}
+      <div class="secret-actions">{@render removeButton(field)}</div>
+    {/if}
+  {:else}
+    <div
+      class="secret"
+      data-testid={`${id}-${field.name}-set`}
+    >
+      <span class="label">{fieldLabel(field)}</span>
+      <span class="mndw-badge mndw-badge--success">{i18n.t('secret.set')}</span>
+      <mndw-button
+        size="sm"
+        variant="secondary"
+        data-testid={`${id}-${field.name}-change`}
+        disabled={working !== null}
+        onclick={() => {
+          changing = {...changing, [field.name]: true};
+          touched();
+          void focusIn(`${id}-${field.name}`);
+        }}
+      >{i18n.t('action.change')}</mndw-button>
+      {@render removeButton(field)}
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet chatSearch()}
+  <div class="chats">
+    <mndw-button
+      size="sm"
+      variant="secondary"
+      data-testid="telegram-find-chat"
+      disabled={!canFind || noWget}
+      onclick={() => void findChat()}
+    >{i18n.t('action.find-chat')}</mndw-button>
+    {#if working === 'chats'}
+      <span
+        class="hint"
+        data-testid="telegram-searching"
+      >{i18n.t('chats.searching')}</span>
+    {:else if (typed.token ?? '') === '' && channel.secrets.token !== true}
+      <span class="hint">{i18n.t('chats.need-token')}</span>
+    {/if}
+  </div>
+  {#if chatsProblem !== null}
+    <p
+      class="problem"
+      role="alert"
+      data-testid="telegram-chats-problem"
+    >
+      {chatsProblem}
+    </p>
+  {/if}
+  {#if chats !== null}
+    <div
+      class="found"
+      data-testid="telegram-chats"
+    >
+      {#if chats.length === 0}
+        <p
+          class="hint"
+          data-testid="telegram-chats-empty"
+        >
+          {i18n.t('chats.empty')}
+        </p>
+      {:else}
+        <p class="label">{i18n.t('chats.title')}</p>
+        <ul>
+          {#each chats as chat (chat.id)}
+            <li>
+              <span class="chat-name">
+                <strong>{chat.title === '' ? chat.id : chat.title}</strong>
+                <span class="hint">{chatKind(chat.type)}, {chat.id}</span>
+              </span>
+              <mndw-button
+                size="sm"
+                variant="secondary"
+                data-testid={`telegram-use-${chat.id}`}
+                onclick={() => void useChat(chat)}
+              >{i18n.t('action.use-chat')}</mndw-button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </div>
+  {/if}
+{/snippet}
+
+<style>
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mndw-space-3);
+  padding: var(--mndw-space-4);
+  border: var(--mndw-border-w) solid var(--mndw-border);
+  border-radius: var(--mndw-radius-md);
+  background: var(--mndw-surface-raised);
+  box-shadow: var(--mndw-shadow-1);
+}
+
+h2,
+p,
+dl,
+dd,
+ul {
+  margin: 0;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mndw-space-2);
+  align-items: center;
+}
+
+.head h2 {
+  margin-right: auto;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mndw-space-3);
+}
+
+.fields[hidden] {
+  display: none;
+}
+
+.field {
+  max-width: 40rem;
+}
+
+.narrow {
+  max-width: 14rem;
+}
+
+.secret {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mndw-space-2);
+  align-items: center;
+}
+
+.removed {
+  padding: var(--mndw-space-2);
+  border-radius: var(--mndw-radius-md);
+}
+
+.removed p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.secret-actions {
+  display: flex;
+  margin-top: calc(var(--mndw-space-2) * -1);
+}
+
+.label {
+  color: var(--mndw-text);
+  font-weight: var(--mndw-weight-semibold);
+}
+
+.hint {
+  color: var(--mndw-text-muted);
+  font: var(--mndw-type-caption);
+}
+
+.problem {
+  color: var(--mndw-danger);
+}
+
+.actions,
+.chats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mndw-space-3);
+  align-items: center;
+}
+
+.found {
+  display: grid;
+  gap: var(--mndw-space-2);
+  max-width: 40rem;
+}
+
+.found ul {
+  display: grid;
+  gap: var(--mndw-space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.found li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mndw-space-2);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.chat-name {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.state {
+  display: grid;
+  gap: var(--mndw-space-2);
+  padding-top: var(--mndw-space-3);
+  border-top: var(--mndw-border-w) solid var(--mndw-border);
+}
+
+.state div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mndw-space-1) var(--mndw-space-3);
+}
+
+dt {
+  flex: 0 1 11rem;
+  color: var(--mndw-text-muted);
+}
+
+.waiting strong {
+  display: block;
+}
+
+.when {
+  display: block;
+  color: var(--mndw-text-muted);
+  font: var(--mndw-type-caption);
+}
+
+.waiting {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mndw-space-2) var(--mndw-space-3);
+  align-items: center;
+  justify-content: space-between;
+}
+</style>

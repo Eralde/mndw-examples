@@ -28,6 +28,9 @@ This is a fresh copy; it does not carry mndw's repository history.
 - [`device-backup`](plugins/device-backup/README.md): saves the device's full backup to a disk on a schedule, sends
   copies to WebDAV or S3, and shows the backup and cloud copy status on a dashboard tile, with the cloud copy status
   in the tile header slot.
+- [`notifier`](plugins/notifier/README.md): sends messages from the device to Telegram, ntfy or a webhook, keeps what
+  could not be sent and tries again. It has no events yet: it sends a test message and a notice that the device
+  restarted.
 
 `device-backup` was `device-backup-page` in the mndw repository. The new name is a new plugin on a device: the data of
 `device-backup-page` (its folder under `plugin-data/` on the device, its settings and cloud keys, and the browser
@@ -44,7 +47,8 @@ pnpm exec mndw dev plugins/ping-widget --addr <router>
 pnpm --filter ping-widget test
 ```
 
-Build upload archives for all five plugins and all three router architectures with `pnpm archives`. The script writes
-the fifteen `*-aarch64.zip`, `*-mips.zip`, and `*-mipsel.zip` files under `archives/`.
+Build upload archives with `pnpm archives`. The script writes the fifteen `*-aarch64.zip`, `*-mips.zip`, and
+`*-mipsel.zip` files of the five plugins with a compiled backend, and one `notifier.zip` for the plugin whose backend
+is a script, under `archives/`.
 
 Use Node.js 22, pnpm 10, and Go 1.26 for development and CI.

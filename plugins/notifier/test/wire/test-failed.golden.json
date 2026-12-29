@@ -1,0 +1,5 @@
+{
+  "code": "bad-token",
+  "http": 401,
+  "ok": false
+}

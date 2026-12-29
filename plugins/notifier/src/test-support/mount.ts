@@ -1,0 +1,173 @@
+import {settled} from 'svelte';
+import type {PluginInstance} from '@mndw/sdk';
+import {
+  type TestBackend,
+  type TestBackendRoute,
+  type TestPluginContext,
+  createTestBackend,
+  createTestPluginContext,
+} from '@mndw/sdk/testing';
+import {createInstance} from '../index';
+import {en} from './catalogs';
+import {type Body, golden, json} from './wire';
+
+/** What the backend's routes answer, changeable between the steps of a test. */
+export interface Backend {
+  state: Body;
+  diagnostics: Body;
+  /** Answers of the routes; null means the route works as the backend would. */
+  save: Response | null;
+  test: Response | null;
+  chats: Response | null;
+  general: Response | null;
+  discard: Response | null;
+  /** While set, a test waits for it before it answers. */
+  testGate: Promise<void> | null;
+  down: TestBackendRoute | null;
+}
+
+export function backendWith(change?: (backend: Backend) => void): Backend {
+  const backend: Backend = {
+    state: golden('state-empty'),
+    diagnostics: golden('diagnostics'),
+    save: null,
+    test: null,
+    chats: null,
+    general: null,
+    discard: null,
+    testGate: null,
+    down: null,
+  };
+
+  change?.(backend);
+
+  return backend;
+}
+
+/** What a save does on the device: the values are kept, and a secret that was typed becomes "set". */
+function applySave(state: Body, input: Body): Body {
+  const channel = state.channels[input.id as string] as Body;
+  const {id: _id, enabled, secrets, removeSecrets, ...values} = input;
+
+  channel.enabled = enabled;
+
+  for (const [name, value] of Object.entries(values)) {
+    channel[name] = value;
+  }
+
+  for (const [name, value] of Object.entries((secrets ?? {}) as Record<string, string>)) {
+    channel.secrets[name] = value !== '';
+  }
+
+  for (const name of (removeSecrets ?? []) as string[]) {
+    channel.secrets[name] = false;
+  }
+
+  channel.configured = Object.values(channel.secrets as Record<string, boolean>).some(Boolean);
+
+  return channel;
+}
+
+export interface Mounted {
+  host: HTMLElement;
+  backend: TestBackend;
+  fixture: TestPluginContext;
+  instance: PluginInstance;
+  /** The bodies posted to a route, in order. */
+  posted: (route: string) => any[];
+  count: (route: string) => number;
+  q: (testId: string) => HTMLElement;
+  has: (testId: string) => boolean;
+  unmount: () => Promise<void>;
+}
+
+export function mountPage(state: Backend): Mounted {
+  const backend = createTestBackend({
+    'state': (call) => {
+      if (state.down !== null) {
+        return typeof state.down === 'function' ? state.down(call) : state.down;
+      }
+
+      return state.state;
+    },
+    'diagnostics': () => state.diagnostics,
+    'settings': (call) => {
+      if (state.general !== null) {
+        return state.general;
+      }
+
+      state.state = {...state.state, ...(call.options.body as Body)};
+
+      return state.state;
+    },
+    'channel-save': (call) => {
+      if (state.save !== null) {
+        return state.save;
+      }
+
+      return applySave(state.state, call.options.body as Body);
+    },
+    'channel-test': async () => {
+      await state.testGate;
+
+      return state.test ?? json({ok: true});
+    },
+    'channel-clear': (call) => {
+      if (state.discard !== null) {
+        return state.discard;
+      }
+
+      const channel = state.state.channels[(call.options.body as Body).id] as Body;
+
+      channel.waiting = 0;
+      delete channel.oldest;
+      delete channel.nextTryAt;
+
+      return channel;
+    },
+    'telegram-chats': () => state.chats ?? json({ok: true, chats: []}),
+  });
+  const fixture = createTestPluginContext({kind: 'page', i18n: en, backend});
+  const host = document.createElement('div');
+
+  document.body.append(host);
+
+  const instance = createInstance(host, fixture.context);
+
+  return {
+    host,
+    backend,
+    fixture,
+    instance,
+    posted: (name) => backend.callsOf('fetch').filter((call) => call.id === name).map((call) => call.options.body),
+    count: (name) => backend.callsOf('fetch').filter((call) => call.id === name).length,
+    q: (testId) => {
+      const found = host.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+
+      if (found === null) {
+        throw new Error(`no element with data-testid="${testId}"`);
+      }
+
+      return found;
+    },
+    has: (testId) => host.querySelector(`[data-testid="${testId}"]`) !== null,
+    unmount: async () => {
+      await instance.unmount();
+      fixture.unmount();
+      host.remove();
+    },
+  };
+}
+
+/** Types into a field the way the element reports it. */
+export async function type(element: HTMLElement, value: string): Promise<void> {
+  (element as HTMLElement & {value: string}).value = value;
+  element.dispatchEvent(new Event('input', {bubbles: true}));
+  await settled();
+}
+
+export async function choose(element: HTMLElement, value: string): Promise<void> {
+  (element as HTMLElement & {value: string}).value = value;
+  element.dispatchEvent(new Event('change', {bubbles: true}));
+  await settled();
+}
