@@ -10,8 +10,12 @@ a new client) are not part of it yet.
 
 ## What it does
 
-- Telegram, ntfy and a webhook, each with its own switch and settings. A channel is turned on once it has what it
-  needs.
+- Telegram, ntfy and a webhook, each with its own settings. A channel that is not set up has no switch: fill in what
+  it needs and Save, and that first save turns it on. After that the switch works at once, without Save or Cancel, and
+  leaves what you typed in the fields alone. If the device refuses, the switch goes back and the card says why.
+- Turning a channel off keeps its waiting messages; turning it on sends them. Turning it off and on again also lifts a
+  stop (a wrong token, say) and tries again at once, but does not give back the pause between two messages or the
+  hourly limit.
 - **Find chat** for Telegram: the page asks the bot which chats wrote to it and lets you pick one.
 - A test button per channel. It sends one message with the saved settings and says in plain words what went wrong.
 - An optional HTTP proxy per channel. A SOCKS proxy does not work with `wget`, and the page says so.
@@ -32,7 +36,8 @@ address or a proxy that was typed later. The same holds for **Find chat**.
 
 To remove a secret, press **Remove** beside **Change** and then Save: it leaves the device with that save (the settings
 and secrets files and the memory of the plugin), and Cancel takes the press back. A channel that is on and needs the
-value cannot be saved without it; turned off, it can. The page sends the name of the secret to remove: an empty or a
+value cannot be saved without it (turn the channel off first, and it can). A channel that lacks a required value
+after such a save is "Not set up" again. The page sends the name of the secret to remove: an empty or a
 missing value never deletes one. Removing a secret does not make it useless to someone who copied it: revoke a Telegram
 token with @BotFather (`/revoke`), and change the ntfy topic or access token and the webhook secret where they were
 made, as the plugin cannot do that for you.

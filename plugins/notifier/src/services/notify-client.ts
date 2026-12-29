@@ -79,13 +79,18 @@ export class NotifyClient {
   public async saveChannel(input: ChannelInput, signal?: AbortSignal): Promise<Reply<ChannelState>> {
     const body = {
       id: input.id,
-      enabled: input.enabled,
+      ...(input.enabled === undefined ? {} : {enabled: input.enabled}),
       ...input.values,
       secrets: input.secrets,
       removeSecrets: input.removeSecrets,
     };
 
     return await this.reply('channel-save', {body, signal}, (answer) => decodeChannel(answer, input.id));
+  }
+
+  /** Turns a channel on or off: the body holds nothing else, so nothing else changes. */
+  public async setEnabled(id: ChannelId, enabled: boolean, signal?: AbortSignal): Promise<Reply<ChannelState>> {
+    return await this.reply('channel-save', {body: {id, enabled}, signal}, (answer) => decodeChannel(answer, id));
   }
 
   public async test(id: ChannelId, signal?: AbortSignal): Promise<Reply<SendResult>> {

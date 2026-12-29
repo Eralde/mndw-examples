@@ -355,3 +355,36 @@ test('a new address together with Remove asks for nothing to be typed again, and
   assert.equal(state.channels.ntfy.server, 'https://ntfy.other.test');
   await saveChannel('ntfy', {...NTFY, enabled: true});
 });
+
+test('a save that holds only the switch changes the switch and nothing else', async () => {
+  await saveChannel('webhook', WEBHOOK);
+
+  const before = await readState();
+
+  await saveChannel('webhook', {enabled: false});
+
+  const off = (await readState()).channels.webhook;
+
+  assert.equal(off.enabled, false);
+  assert.deepEqual({...off, enabled: true}, before.channels.webhook);
+  await saveChannel('webhook', {enabled: true});
+  assert.deepEqual((await readState()).channels.webhook, before.channels.webhook);
+});
+
+test('a save with no switch in it leaves the channel where it is, on or off', async () => {
+  await saveChannel('webhook', {enabled: false});
+  await saveChannel('webhook', {label: 'other'});
+  assert.equal((await readState()).channels.webhook.enabled, false);
+
+  await saveChannel('webhook', {enabled: true});
+  await saveChannel('webhook', {label: 'device'});
+  assert.equal((await readState()).channels.webhook.enabled, true);
+});
+
+test('a channel is not turned on without what it sends with, however it is asked', async () => {
+  await saveChannel('webhook', {enabled: false, removeSecrets: ['url']});
+  await refused({id: 'webhook', enabled: true}, {code: 'required', field: 'url'});
+
+  assert.equal((await readState()).channels.webhook.enabled, false);
+  await saveChannel('webhook', {...WEBHOOK, enabled: true});
+});

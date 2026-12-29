@@ -415,6 +415,40 @@ test('a channel that is off keeps its messages, and sends them when it is turned
   assert.deepEqual((await stub.waitFor(1)).map(textOf), ['held']);
 });
 
+test('turning a stopped channel off and on again tries again at once, and keeps the messages', async () => {
+  await start(seed({'queue.json': {telegram: [message('keep me')]}}), {
+    replies: {default: {exit: 8, http: '401', body: '{"ok":false,"error_code":401,"description":"Unauthorized"}'}},
+  });
+  await stub.waitFor(1);
+  await waitUntil('the channel stops', () => channelOf(), (channel) => channel.stopped === 'bad-token');
+
+  await saveChannel('telegram', {enabled: false});
+  assert.equal((await channelOf()).stopped, undefined);
+  assert.equal((await channelOf()).waiting, 1);
+  await quiet();
+  assert.equal(stub.count(), 1, 'a channel that is off sent');
+
+  await saveChannel('telegram', {enabled: true});
+  await stub.waitFor(2);
+  await waitUntil('the channel stops again', () => channelOf(), (channel) => channel.stopped === 'bad-token');
+  assert.equal((await channelOf()).waiting, 1);
+});
+
+test('turning a channel off and on does not give it the pause between two messages back', async () => {
+  await start(seed({'queue.json': {telegram: [message('one', -30), message('two', -20)]}}));
+  await stub.waitFor(1);
+  await waitUntil('the first is recorded as sent', () => channelOf(), (channel) => channel.lastOk !== undefined);
+
+  await saveChannel('telegram', {enabled: false});
+  await saveChannel('telegram', {enabled: true});
+  await advanceClock(500);
+  await sleep(100);
+  assert.equal(stub.count(), 1, 'the second message went within a second of the first');
+
+  await advanceClock(700);
+  await stub.waitFor(2);
+});
+
 test('the page can discard what waits', async () => {
   const {data} = await start(seed({'queue.json': {telegram: [message('never mind')]}}), {
     replies: {default: {exit: 4}},

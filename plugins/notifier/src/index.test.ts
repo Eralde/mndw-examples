@@ -42,6 +42,16 @@ const hintOf = (page: Mounted, testId: string): string => {
   return field?.hint ?? field?.getAttribute('hint') ?? '';
 };
 
+/** Presses a channel's switch the way a person does. */
+const flip = async (page: Mounted, id: string, on: boolean): Promise<void> => {
+  (page.q(`${id}-enabled`) as HTMLElement & {checked: boolean}).checked = on;
+  page.q(`${id}-enabled`).dispatchEvent(new Event('change', {bubbles: true}));
+  await settled();
+};
+
+const checked = (page: Mounted, id: string): boolean =>
+  (page.q(`${id}-enabled`) as HTMLElement & {checked: boolean}).checked;
+
 /** Opens a channel that is not set up, the way the person does: with its Set up button. */
 const openSetup = async (page: Mounted, id: string): Promise<void> => {
   await click(page, `${id}-setup`);
@@ -97,10 +107,8 @@ describe('a device with nothing set up', () => {
     await ready(page);
     await type(page.q('telegram-token'), '123456:SECRET_telegram_token');
     await type(page.q('telegram-chat'), '4242');
-    (page.q('telegram-enabled') as HTMLElement & {checked: boolean}).checked = true;
-    page.q('telegram-enabled').dispatchEvent(new Event('change', {bubbles: true}));
-    await settled();
 
+    expect(page.has('telegram-enabled')).toBe(false);
     expect(off(page, 'telegram-save')).toBe(false);
     await click(page, 'telegram-save');
     await vi.waitFor(() => expect(page.has('telegram-saved')).toBe(true));
@@ -118,18 +126,20 @@ describe('a device with nothing set up', () => {
     expect(page.has('telegram-token')).toBe(false);
     expect(page.host.innerHTML).not.toContain('SECRET_telegram_token');
     expect(page.q('telegram-status').dataset.status).toBe('on');
+    expect(page.has('telegram-enabled')).toBe(true);
+    expect(checked(page, 'telegram')).toBe(true);
   });
 
-  it('does not let a channel be turned on before it has what it sends with', async () => {
+  it('has no switch, and saves only a channel that has what it sends with', async () => {
     const page = open();
 
     await ready(page);
-    (page.q('ntfy-enabled') as HTMLElement & {checked: boolean}).checked = true;
-    page.q('ntfy-enabled').dispatchEvent(new Event('change', {bubbles: true}));
-    await settled();
+    await choose(page.q('ntfy-priority'), '5');
 
+    expect(page.has('ntfy-enabled')).toBe(false);
     expect(off(page, 'ntfy-save')).toBe(true);
-    expect(problemOf(page, 'ntfy-topic')).toBe('This is needed to turn the channel on.');
+    expect(text(page, 'ntfy-fields')).toContain('Fill in the required fields to set the channel up.');
+    expect(problemOf(page, 'ntfy-topic')).toBe('');
 
     await type(page.q('ntfy-topic'), 'a-long-topic-name');
     expect(off(page, 'ntfy-save')).toBe(false);
@@ -147,7 +157,7 @@ describe('a device with nothing set up', () => {
 
     expect(page.posted('channel-save')[0]).toEqual({
       id: 'ntfy',
-      enabled: false,
+      enabled: true,
       server: 'https://ntfy.example.test',
       priority: 5,
       proxy: 'http://192.168.1.2:3128',
@@ -660,22 +670,27 @@ describe('a channel that is not set up', () => {
     expect(hidden(page, 'telegram-fields')).toBe(false);
   });
 
-  it('stays open after a Save that leaves it not set up, such as one that turns it off', async () => {
-    const page = open((backend) => {
-      backend.state = golden('state-configured');
-      backend.save = json({...golden('state-configured').channels.telegram, enabled: false, configured: false});
-    });
+  it('stays open after a Save that leaves it not set up, and then has no switch and asks for everything again', async () => {
+    const page = open(configured((state) => {
+      state.channels.telegram.enabled = false;
+    }));
 
     await ready(page);
-    expect(hidden(page, 'telegram-fields')).toBe(false);
-
-    (page.q('telegram-enabled') as HTMLElement & {checked: boolean}).checked = false;
-    page.q('telegram-enabled').dispatchEvent(new Event('change', {bubbles: true}));
-    await settled();
+    await click(page, 'telegram-token-remove');
     await click(page, 'telegram-save');
     await vi.waitFor(() => expect(page.has('telegram-saved')).toBe(true));
 
     expect(hidden(page, 'telegram-fields')).toBe(false);
+    expect(page.q('telegram-status').dataset.status).toBe('setup');
+    expect(page.has('telegram-enabled')).toBe(false);
+    expect(page.posted('channel-save')[0].enabled).toBeUndefined();
+    expect(off(page, 'telegram-save')).toBe(true);
+
+    await type(page.q('telegram-token'), '123456:NEW_token');
+    await click(page, 'telegram-save');
+    await vi.waitFor(() => expect(page.posted('channel-save')).toHaveLength(2));
+
+    expect(page.posted('channel-save')[1].enabled).toBe(true);
   });
 
   it('gives the focus to its Set up button when Cancel closes it', async () => {
@@ -899,14 +914,15 @@ describe('removing a secret', () => {
     await click(page, 'telegram-token-remove');
 
     expect(off(page, 'telegram-save')).toBe(true);
-    expect(text(page, 'telegram-token-needed')).toBe('This is needed to turn the channel on.');
+    expect(text(page, 'telegram-token-needed')).toBe('The channel does not work without this.');
+    expect(text(page, 'telegram-fields')).toContain('Fill in the highlighted fields, or turn the channel off.');
     expect(off(page, 'telegram-find-chat')).toBe(true);
 
-    (page.q('telegram-enabled') as HTMLElement & {checked: boolean}).checked = false;
-    page.q('telegram-enabled').dispatchEvent(new Event('change', {bubbles: true}));
-    await settled();
+    await flip(page, 'telegram', false);
+    await vi.waitFor(() => expect(off(page, 'telegram-save')).toBe(false));
 
-    expect(off(page, 'telegram-save')).toBe(false);
+    // The press of Remove was not taken back by the switch.
+    expect(page.has('telegram-token-removing')).toBe(true);
   });
 
   it('asks for nothing to be typed again when it comes with a new address', async () => {
@@ -936,5 +952,156 @@ describe('removing a secret', () => {
 
     expect(page.has('ntfy-topic-remove')).toBe(true);
     expect(off(page, 'ntfy-save')).toBe(true);
+  });
+});
+
+describe('the switch of a channel that is set up', () => {
+  it('saves at once with the channel and the answer alone, and brings up neither Save nor Cancel', async () => {
+    const page = open(configured());
+
+    await ready(page);
+    await flip(page, 'telegram', false);
+    await vi.waitFor(() => expect(page.q('telegram-status').dataset.status).toBe('off'));
+
+    expect(page.posted('channel-save')).toEqual([{id: 'telegram', enabled: false}]);
+    expect(off(page, 'telegram-save')).toBe(true);
+    expect(off(page, 'telegram-cancel')).toBe(true);
+    expect(page.has('telegram-saved')).toBe(false);
+    expect(checked(page, 'telegram')).toBe(false);
+
+    await flip(page, 'telegram', true);
+    await vi.waitFor(() => expect(page.q('telegram-status').dataset.status).toBe('on'));
+    expect(page.posted('channel-save')[1]).toEqual({id: 'telegram', enabled: true});
+  });
+
+  it('leaves what is typed and not saved typed and unsaved, and the next Save sends no switch', async () => {
+    const page = open(configured());
+
+    await ready(page);
+    await type(page.q('telegram-chat'), '777');
+    await flip(page, 'telegram', false);
+    await vi.waitFor(() => expect(page.q('telegram-status').dataset.status).toBe('off'));
+
+    expect((page.q('telegram-chat') as HTMLInputElement).value).toBe('777');
+    expect(off(page, 'telegram-save')).toBe(false);
+    expect(off(page, 'telegram-cancel')).toBe(false);
+
+    await click(page, 'telegram-save');
+    await vi.waitFor(() => expect(page.posted('channel-save')).toHaveLength(2));
+
+    expect(page.posted('channel-save')[1].chat).toBe('777');
+    expect('enabled' in page.posted('channel-save')[1]).toBe(false);
+    expect(page.q('telegram-status').dataset.status).toBe('off');
+  });
+
+  it('is busy while the device is asked: it keeps the focus, and Save, Cancel and the test wait', async () => {
+    let release = (): void => {};
+    const page = open((backend) => {
+      configured()(backend);
+      backend.saveGate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    });
+
+    await ready(page);
+    page.q('telegram-enabled').focus();
+    await flip(page, 'telegram', false);
+
+    expect(page.q('telegram-enabled').getAttribute('aria-busy')).toBe('true');
+    expect(text(page, 'telegram-fields')).not.toContain('Save the changes');
+    expect(document.activeElement).toBe(page.q('telegram-enabled'));
+    expect(off(page, 'telegram-save')).toBe(true);
+    expect(off(page, 'telegram-cancel')).toBe(true);
+    expect(off(page, 'telegram-test')).toBe(true);
+
+    release();
+    await vi.waitFor(() => expect(page.q('telegram-enabled').getAttribute('aria-busy')).toBe('false'));
+
+    expect(document.activeElement).toBe(page.q('telegram-enabled'));
+  });
+
+  it('goes back to what the device holds, and says why, when the device refuses', async () => {
+    const page = open((backend) => {
+      configured()(backend);
+      backend.save = json({error: 'internal'}, 500);
+    });
+
+    await ready(page);
+    await flip(page, 'telegram', false);
+    await vi.waitFor(() => expect(page.has('telegram-switch-problem')).toBe(true));
+
+    expect(checked(page, 'telegram')).toBe(true);
+    expect(text(page, 'telegram-switch-problem')).toMatch(/^The channel was not turned off\. \S/);
+    expect(page.q('telegram-status').dataset.status).not.toBe('off');
+
+    current!.save = null;
+    await flip(page, 'telegram', false);
+    await vi.waitFor(() => expect(page.q('telegram-status').dataset.status).toBe('off'));
+    expect(page.has('telegram-switch-problem')).toBe(false);
+  });
+
+  it('takes the first of two quick presses of one switch, and not the second', async () => {
+    let release = (): void => {};
+    const page = open((backend) => {
+      configured()(backend);
+      backend.saveGate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    });
+
+    await ready(page);
+    await flip(page, 'ntfy', false);
+    await flip(page, 'ntfy', true);
+
+    expect(checked(page, 'ntfy')).toBe(false);
+    release();
+    await vi.waitFor(() => expect(page.q('ntfy-status').dataset.status).toBe('off'));
+
+    expect(page.posted('channel-save')).toEqual([{id: 'ntfy', enabled: false}]);
+    expect(checked(page, 'ntfy')).toBe(false);
+  });
+
+  it('takes the presses of two switches, each for its own channel', async () => {
+    let release = (): void => {};
+    const page = open((backend) => {
+      configured()(backend);
+      backend.saveGate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    });
+
+    await ready(page);
+    await flip(page, 'telegram', false);
+    await flip(page, 'webhook', false);
+    release();
+    await vi.waitFor(() => expect(page.q('telegram-status').dataset.status).toBe('off'));
+    await vi.waitFor(() => expect(page.q('webhook-status').dataset.status).toBe('off'));
+
+    expect(page.q('ntfy-status').dataset.status).not.toBe('off');
+    expect(page.posted('channel-save').map((body) => body.id).sort()).toEqual(['telegram', 'webhook']);
+  });
+
+  it('is not undone by a read that was asked for before the press and answers after it', async () => {
+    vi.useFakeTimers({toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout']});
+
+    let release = (): void => {};
+    const page = open(configured());
+
+    await ready(page);
+    current!.stateGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await vi.advanceTimersByTimeAsync(5000);
+    await vi.waitFor(() => expect(page.count('state')).toBe(2));
+
+    await flip(page, 'telegram', false);
+    await vi.waitFor(() => expect(page.q('telegram-status').dataset.status).toBe('off'));
+
+    current!.stateGate = null;
+    release();
+    await vi.advanceTimersByTimeAsync(50);
+
+    expect(page.q('telegram-status').dataset.status).toBe('off');
+    expect(checked(page, 'telegram')).toBe(false);
   });
 });

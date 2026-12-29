@@ -17,12 +17,14 @@ interface Props {
   /** The device has no wget that can use HTTPS: nothing can be sent. */
   noWget: boolean;
   onSave: (input: ChannelInput) => Promise<Reply<ChannelState>>;
+  /** Turns the channel on or off, and nothing else. */
+  onSwitch: (enabled: boolean) => Promise<Reply<ChannelState>>;
   onTest: () => Promise<Reply<SendResult>>;
   onDiscard: () => Promise<boolean>;
   onFindChats: (input: {token?: string; api: string; proxy: string}) => Promise<Reply<ChatSearch>>;
 }
 
-let {def, channel, now, i18n, noWget, onSave, onTest, onDiscard, onFindChats}: Props = $props();
+let {def, channel, now, i18n, noWget, onSave, onSwitch, onTest, onDiscard, onFindChats}: Props = $props();
 
 // The channel is fixed for the life of the card.
 // svelte-ignore state_referenced_locally
@@ -35,8 +37,6 @@ const id = def.id;
 // The form starts from what the device holds and follows the answers of its own saves, not the polls: a poll must
 // not take away what someone is typing.
 // svelte-ignore state_referenced_locally
-let enabled = $state(channel.enabled);
-// svelte-ignore state_referenced_locally
 let values = $state<Record<string, string>>({...channel.values});
 let typed = $state<Record<string, string>>({});
 // The person pressed Change on a secret that is set.
@@ -45,7 +45,11 @@ let changing = $state<Record<string, boolean>>({});
 let removing = $state<Record<string, boolean>>({});
 let problems = $state<Record<string, string>>({});
 let formProblem = $state<string | null>(null);
-let working = $state<'save' | 'test' | 'chats' | 'discard' | null>(null);
+let working = $state<'save' | 'switch' | 'test' | 'chats' | 'discard' | null>(null);
+// What the switch was pressed to while the device is asked, and why the last press did not go through. The switch is
+// no part of the form: it takes effect at once and leaves what is typed alone.
+let pendingEnabled = $state<boolean | null>(null);
+let switchProblem = $state<string | null>(null);
 let justSaved = $state(false);
 let testResult = $state<{ok: boolean; text: string} | null>(null);
 let chats = $state<Chat[] | null>(null);
@@ -57,7 +61,6 @@ let root = $state<HTMLElement | null>(null);
 const isOpen = $derived(opened || channel.configured);
 
 const adopt = (next: ChannelState): void => {
-  enabled = next.enabled;
   values = {...next.values};
   typed = {};
   changing = {};
@@ -87,9 +90,15 @@ const secretShown = (field: FieldDef): boolean => {
 };
 const plainChanged = $derived(plain.some((field) => trimmed(field.name) !== channel.values[field.name]));
 const dirty = $derived(
-  enabled !== channel.enabled || plainChanged || secrets.some((field) => (typed[field.name] ?? '') !== '')
-    || mustRepeat || secrets.some((field) => removing[field.name] === true),
+  plainChanged || secrets.some((field) => (typed[field.name] ?? '') !== '') || mustRepeat
+    || secrets.some((field) => removing[field.name] === true),
 );
+const switchedOn = $derived(pendingEnabled ?? channel.enabled);
+// A channel that is on is never saved without what it sends with, and one that is not set up yet is saved only when it
+// is complete: its first save turns it on.
+const needsAll = $derived(!channel.configured || channel.enabled);
+// The fields that are missing are marked only on a channel that is on: one that is not set up is not scolded.
+const marked = $derived(channel.configured && channel.enabled);
 
 // What a channel that is turned on still lacks: a required value that is empty, or a required secret that is neither
 // set nor typed.
@@ -115,7 +124,7 @@ const missing = $derived.by((): string[] => {
 });
 // A new address leaves the secrets that are set empty until they are typed again or removed.
 const repeatsMissing = $derived(secrets.some(needsRepeat));
-const canSave = $derived(dirty && working === null && !repeatsMissing && !(enabled && missing.length > 0));
+const canSave = $derived(dirty && working === null && !repeatsMissing && !(needsAll && missing.length > 0));
 
 const status = $derived.by((): 'setup' | 'off' | 'on' | 'waiting' | 'stopped' => {
   if (!channel.configured) {
@@ -189,9 +198,11 @@ async function submit(): Promise<'saved' | 'failed' | string> {
     }
   }
 
+  // A channel that is set up keeps its switch where it is, so a page that was left open cannot switch it back; the first
+  // save of one that is not set up turns it on.
   const input: ChannelInput = {
     id,
-    enabled,
+    ...(channel.configured ? {} : {enabled: true}),
     values: Object.fromEntries(
       plain.map((field) => [field.name, field.name === 'priority' ? Number(values[field.name]) : trimmed(field.name)]),
     ),
@@ -230,6 +241,48 @@ async function submit(): Promise<'saved' | 'failed' | string> {
   formProblem = failureText(failure, i18n);
 
   return 'failed';
+}
+
+// The switch asks the device and shows the answer. A press while something else is asked is not taken, and the switch
+// goes back to where it was.
+async function flip(event: Event): Promise<void> {
+  const target = event.currentTarget as MndwSwitch;
+  const next = target.checked;
+
+  if (working !== null) {
+    target.checked = switchedOn;
+
+    return;
+  }
+
+  working = 'switch';
+  pendingEnabled = next;
+  switchProblem = null;
+
+  let reply: Reply<ChannelState> | null = null;
+
+  try {
+    reply = await onSwitch(next);
+  } catch {
+    reply = null;
+  }
+
+  working = null;
+  pendingEnabled = null;
+
+  if (reply?.ok === true) {
+    return;
+  }
+
+  const lead = i18n.t(next ? 'switch.failed-on' : 'switch.failed-off');
+
+  if (reply === null) {
+    switchProblem = `${lead} ${i18n.t('error.service')}`;
+  } else if (!reply.ok && reply.failure.code !== null && reply.failure.field !== null) {
+    switchProblem = `${lead} ${fieldReasonText(id, reply.failure.code, i18n)}`;
+  } else if (!reply.ok) {
+    switchProblem = `${lead} ${failureText(reply.failure, i18n, 'request')}`;
+  }
 }
 
 function cancel(): void {
@@ -378,15 +431,24 @@ const chatKind = (type: string): string => {
     hidden={!isOpen}
     bind:this={fields}
   >
-    <mndw-switch
-      data-testid={`${id}-enabled`}
-      checked={enabled}
-      disabled={working !== null}
-      onchange={(event: Event) => {
-        enabled = (event.currentTarget as MndwSwitch).checked;
-        touched();
-      }}
-    >{i18n.t('channel.enabled')}</mndw-switch>
+    {#if channel.configured}
+      <mndw-switch
+        data-testid={`${id}-enabled`}
+        checked={switchedOn}
+        disabled={working !== null && working !== 'switch'}
+        aria-busy={working === 'switch' ? 'true' : 'false'}
+        onchange={(event: Event) => void flip(event)}
+      >{i18n.t('channel.enabled')}</mndw-switch>
+      {#if switchProblem !== null}
+        <p
+          class="problem"
+          role="alert"
+          data-testid={`${id}-switch-problem`}
+        >
+          {switchProblem}
+        </p>
+      {/if}
+    {/if}
 
     {#each def.fields as field (field.name)}
       {#if field.secret === true}
@@ -417,7 +479,7 @@ const chatKind = (type: string): string => {
           class="field"
           label={fieldLabel(field)}
           hint={fieldHint(field)}
-          error={problems[field.name] ?? (enabled && missing.includes(field.name) ? i18n.t('field-error.required') : '')}
+          error={problems[field.name] ?? (marked && missing.includes(field.name) ? i18n.t('field-error.required') : '')}
         >
           <mndw-input
             data-testid={`${id}-${field.name}`}
@@ -480,8 +542,8 @@ const chatKind = (type: string): string => {
           tabindex="-1"
           data-testid={`${id}-saved`}
         >{i18n.t('save.saved')}</span>
-      {:else if dirty && enabled && missing.length > 0}
-        <span class="hint">{i18n.t('save.missing')}</span>
+      {:else if dirty && needsAll && missing.length > 0}
+        <span class="hint">{i18n.t(channel.configured ? 'save.missing' : 'save.incomplete')}</span>
       {:else if dirty && channel.configured}
         <span class="hint">{i18n.t('save.unsaved')}</span>
       {/if}
@@ -578,7 +640,7 @@ const chatKind = (type: string): string => {
           )
         }
       </p>
-      {#if enabled && missing.includes(field.name)}
+      {#if marked && missing.includes(field.name)}
         <p
           class="problem"
           data-testid={`${id}-${field.name}-needed`}
@@ -593,7 +655,7 @@ const chatKind = (type: string): string => {
       label={fieldLabel(field)}
       hint={mustRepeat && channel.secrets[field.name] === true ? i18n.t('secret.again') : fieldHint(field)}
       error={problems[field.name]
-      ?? (enabled && !mustRepeat && missing.includes(field.name) ? i18n.t('field-error.required') : '')}
+      ?? (marked && !mustRepeat && missing.includes(field.name) ? i18n.t('field-error.required') : '')}
     >
       <mndw-input
         data-testid={`${id}-${field.name}`}

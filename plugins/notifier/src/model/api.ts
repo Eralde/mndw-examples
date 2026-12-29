@@ -70,7 +70,8 @@ export type ChatSearch = {ok: true; chats: Chat[]} | {ok: false; code: string; h
 /** What the page sends when it saves a channel. A secret that is left out stays as it is. */
 export interface ChannelInput {
   id: ChannelId;
-  enabled: boolean;
+  /** Left out for a channel that is set up: its switch saves on its own. */
+  enabled?: boolean;
   values: Record<string, string | number>;
   /** The secrets that are typed new. */
   secrets: Record<string, string>;

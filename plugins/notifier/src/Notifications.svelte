@@ -38,12 +38,20 @@ let diagnosticsFailed = $state(false);
 let timer: ReturnType<typeof setTimeout> | null = null;
 let stopped = false;
 let failedReads = 0;
+// A read that was asked for before a change the page made itself is about the old state: it may not undo the change.
+// `clock` numbers the reads and the changes, and `wrote` holds the number of the last change of each channel.
+let clock = 0;
+const wrote: Partial<Record<ChannelId, number>> = {};
 
 // One read that fails on a slow link is not news: the cards are locked, and the notice shown, after two in a row (or
 // at once when there is nothing on the page yet). A locked card takes the focus away from a field that is typed in.
 async function refresh(): Promise<void> {
+  const asked = ++clock;
+
   try {
-    snapshot = await client.state();
+    const read = await client.state();
+
+    snapshot = keepNewer(read, asked);
     availability = 'ready';
     failedReads = 0;
   } catch {
@@ -54,6 +62,22 @@ async function refresh(): Promise<void> {
     }
   }
 }
+
+const keepNewer = (read: Snapshot, asked: number): Snapshot => {
+  if (snapshot === null) {
+    return read;
+  }
+
+  const channels = {...read.channels};
+
+  for (const id of CHANNEL_IDS) {
+    if ((wrote[id] ?? 0) > asked) {
+      channels[id] = snapshot.channels[id];
+    }
+  }
+
+  return {...read, channels};
+};
 
 async function loadDiagnostics(): Promise<void> {
   try {
@@ -86,6 +110,8 @@ onMount(() => {
 });
 
 const withChannel = (id: ChannelId, next: ChannelState): void => {
+  wrote[id] = ++clock;
+
   if (snapshot !== null) {
     snapshot = {...snapshot, channels: {...snapshot.channels, [id]: next}};
   }
@@ -96,6 +122,17 @@ async function saveChannel(input: ChannelInput): Promise<Reply<ChannelState>> {
 
   if (reply.ok) {
     withChannel(input.id, reply.value);
+    void loadDiagnostics();
+  }
+
+  return reply;
+}
+
+async function switchChannel(id: ChannelId, enabled: boolean): Promise<Reply<ChannelState>> {
+  const reply = await client.setEnabled(id, enabled);
+
+  if (reply.ok) {
+    withChannel(id, reply.value);
     void loadDiagnostics();
   }
 
@@ -178,6 +215,7 @@ async function saveGeneral(general: {language: Language; restartNotice: boolean}
           i18n={$translator}
           noWget={snapshot.wget === 'none'}
           onSave={saveChannel}
+          onSwitch={(enabled) => switchChannel(id, enabled)}
           onTest={() => testChannel(id)}
           onDiscard={() => discard(id)}
           onFindChats={findChats}

@@ -8,6 +8,8 @@ import {
   createTestPluginContext,
 } from '@mndw/sdk/testing';
 import {createInstance} from '../index';
+import type {ChannelId} from '../model/api';
+import {CHANNELS} from '../model/channels';
 import {en} from './catalogs';
 import {type Body, golden, json} from './wire';
 
@@ -23,6 +25,10 @@ export interface Backend {
   discard: Response | null;
   /** While set, a test waits for it before it answers. */
   testGate: Promise<void> | null;
+  /** While set, a save waits for it before it answers. */
+  saveGate: Promise<void> | null;
+  /** While set, a read of the state waits for it, and answers with the state as it was when it was asked. */
+  stateGate: Promise<void> | null;
   down: TestBackendRoute | null;
 }
 
@@ -36,6 +42,8 @@ export function backendWith(change?: (backend: Backend) => void): Backend {
     general: null,
     discard: null,
     testGate: null,
+    saveGate: null,
+    stateGate: null,
     down: null,
   };
 
@@ -49,7 +57,9 @@ function applySave(state: Body, input: Body): Body {
   const channel = state.channels[input.id as string] as Body;
   const {id: _id, enabled, secrets, removeSecrets, ...values} = input;
 
-  channel.enabled = enabled;
+  if (typeof enabled === 'boolean') {
+    channel.enabled = enabled;
+  }
 
   for (const [name, value] of Object.entries(values)) {
     channel[name] = value;
@@ -63,7 +73,16 @@ function applySave(state: Body, input: Body): Body {
     channel.secrets[name] = false;
   }
 
-  channel.configured = Object.values(channel.secrets as Record<string, boolean>).some(Boolean);
+  // As on the device: a channel is set up when everything it needs to send is there.
+  const def = CHANNELS[input.id as ChannelId];
+
+  channel.configured = def.fields.every((field) => {
+    if (field.secret === true) {
+      return field.optional === true || channel.secrets[field.name] === true;
+    }
+
+    return !['chat', 'label'].includes(field.name) || String(channel[field.name] ?? '').trim() !== '';
+  });
 
   return channel;
 }
@@ -83,12 +102,17 @@ export interface Mounted {
 
 export function mountPage(state: Backend): Mounted {
   const backend = createTestBackend({
-    'state': (call) => {
+    'state': async (call) => {
       if (state.down !== null) {
         return typeof state.down === 'function' ? state.down(call) : state.down;
       }
 
-      return state.state;
+      const gate = state.stateGate;
+      const asked = structuredClone(state.state);
+
+      await gate;
+
+      return gate === null ? state.state : asked;
     },
     'diagnostics': () => state.diagnostics,
     'settings': (call) => {
@@ -100,7 +124,9 @@ export function mountPage(state: Backend): Mounted {
 
       return state.state;
     },
-    'channel-save': (call) => {
+    'channel-save': async (call) => {
+      await state.saveGate;
+
       if (state.save !== null) {
         return state.save;
       }
