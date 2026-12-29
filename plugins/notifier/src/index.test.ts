@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import {settled} from 'svelte';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {testBackendErrors} from '@mndw/sdk/testing';
@@ -41,6 +42,8 @@ const hintOf = (page: Mounted, testId: string): string => {
 
   return field?.hint ?? field?.getAttribute('hint') ?? '';
 };
+
+const markShown = (page: Mounted): boolean => page.q('general-saved-mark').dataset.shown === 'true';
 
 /** Presses a channel's switch the way a person does. */
 const flip = async (page: Mounted, id: string, on: boolean): Promise<void> => {
@@ -594,7 +597,7 @@ describe('the general settings', () => {
 
     await ready(page);
     await choose(page.q('general-language'), 'ru');
-    await vi.waitFor(() => expect(page.has('general-saved')).toBe(true));
+    await vi.waitFor(() => expect(text(page, 'general-saved')).toBe('Saved'));
 
     expect(page.posted('settings')).toEqual([{language: 'ru', restartNotice: true}]);
 
@@ -1409,7 +1412,7 @@ describe('the general settings, asked at once', () => {
 
     release();
     await vi.waitFor(() => expect(page.posted('settings')).toHaveLength(2));
-    await vi.waitFor(() => expect(page.has('general-saved')).toBe(true));
+    await vi.waitFor(() => expect(text(page, 'general-saved')).toBe('Saved'));
     await vi.advanceTimersByTimeAsync(0);
     seen.stop();
 
@@ -1433,7 +1436,7 @@ describe('the general settings, asked at once', () => {
     await vi.waitFor(() => expect(page.count('state')).toBe(2));
 
     await choose(page.q('general-language'), 'ru');
-    await vi.waitFor(() => expect(page.has('general-saved')).toBe(true));
+    await vi.waitFor(() => expect(text(page, 'general-saved')).toBe('Saved'));
 
     current!.stateGate = null;
     release();
@@ -1453,5 +1456,184 @@ describe('the general settings, asked at once', () => {
     await vi.waitFor(() => expect(page.has('general-failed')).toBe(true));
 
     expect((page.q('general-restart') as HTMLElement & {checked: boolean}).checked).toBe(true);
+  });
+});
+
+describe('the mark "Saved" in the heading of the card "Messages"', () => {
+  const changeRestart = async (page: Mounted, on: boolean): Promise<void> => {
+    (page.q('general-restart') as HTMLElement & {checked: boolean}).checked = on;
+    page.q('general-restart').dispatchEvent(new Event('change', {bubbles: true}));
+    await settled();
+  };
+
+  it('is a check mark and the word at the right end of the heading line, and the line under the hint is gone', async () => {
+    fakeTimers();
+
+    const page = open();
+
+    await ready(page);
+    expect(markShown(page)).toBe(false);
+
+    await choose(page.q('general-language'), 'ru');
+    await vi.waitFor(() => expect(markShown(page)).toBe(true));
+
+    const mark = page.q('general-saved-mark');
+
+    expect(mark.parentElement).toBe(page.q('general-card').querySelector('.head'));
+    expect(mark.parentElement?.querySelector('#general-title')).not.toBeNull();
+    expect(mark.getAttribute('aria-hidden')).toBe('true');
+    expect(mark.querySelector('mndw-icon')?.getAttribute('name')).toBe('check');
+    expect(mark.textContent?.trim()).toBe('Saved');
+    expect(page.q('general-card').querySelectorAll('p').length).toBe(1);
+  });
+
+  it('goes 3 seconds after the last answer, and a new answer starts the 3 seconds again', async () => {
+    fakeTimers();
+
+    const page = open();
+
+    await ready(page);
+    await changeRestart(page, false);
+    await vi.waitFor(() => expect(markShown(page)).toBe(true));
+
+    await vi.advanceTimersByTimeAsync(2000);
+    await changeRestart(page, true);
+    await vi.waitFor(() => expect(page.count('settings')).toBe(2));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(markShown(page)).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(markShown(page)).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(markShown(page)).toBe(false);
+  });
+
+  it('stays while a quick answer comes, and goes until the answer comes when the device takes over 400 ms', async () => {
+    fakeTimers();
+
+    let release = (): void => {};
+    const page = open();
+
+    await ready(page);
+    await changeRestart(page, false);
+    await vi.waitFor(() => expect(markShown(page)).toBe(true));
+
+    current!.settingsGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await changeRestart(page, true);
+    await vi.advanceTimersByTimeAsync(399);
+    expect(markShown(page)).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(markShown(page)).toBe(false);
+
+    release();
+    await vi.waitFor(() => expect(markShown(page)).toBe(true));
+  });
+
+  it('changes nothing in the card but the mark and the text for a screen reader', async () => {
+    fakeTimers();
+
+    const page = open();
+
+    await ready(page);
+
+    const seen = watch(page, 'general-card');
+
+    await changeRestart(page, false);
+    await vi.waitFor(() => expect(markShown(page)).toBe(true));
+    await vi.advanceTimersByTimeAsync(3000);
+    seen.stop();
+
+    expect(
+      seen.changes.filter((change) =>
+        !/^(general-saved-mark:data-shown|general-saved:text|general-restart:[\w-]+)$/.test(change)
+      ),
+    )
+      .toEqual([]);
+  });
+
+  it('is read once for each saved change, by an element that stays and whose text changes', async () => {
+    fakeTimers();
+
+    const page = open();
+
+    await ready(page);
+
+    const status = page.q('general-saved');
+    const heard: string[] = [];
+    const observer = new MutationObserver(() => heard.push(status.textContent ?? ''));
+
+    observer.observe(status, {childList: true, characterData: true, subtree: true});
+    expect(status.getAttribute('role')).toBe('status');
+
+    await changeRestart(page, false);
+    await vi.waitFor(() => expect(text(page, 'general-saved')).toBe('Saved'));
+    await changeRestart(page, true);
+    await vi.waitFor(() => expect(page.count('settings')).toBe(2));
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(3000);
+    observer.disconnect();
+
+    expect(page.q('general-saved')).toBe(status);
+    // Emptied when a change is sent, "Saved" when it is answered, and empty again when the mark goes (which is not read).
+    expect(heard).toEqual(['Saved', '', 'Saved', '']);
+  });
+
+  it('is replaced by the error, and never shown with it', async () => {
+    fakeTimers();
+
+    const page = open();
+
+    await ready(page);
+    await changeRestart(page, false);
+    await vi.waitFor(() => expect(markShown(page)).toBe(true));
+
+    const together: boolean[] = [];
+    const observer = new MutationObserver(() => {
+      together.push(page.has('general-failed') && markShown(page));
+    });
+
+    observer.observe(page.q('general-card'), {childList: true, attributes: true, subtree: true});
+    current!.general = json({error: 'invalid'}, 422);
+    await changeRestart(page, true);
+    await vi.waitFor(() => expect(page.has('general-failed')).toBe(true));
+
+    expect(markShown(page)).toBe(false);
+    expect(text(page, 'general-saved')).toBe('');
+
+    // The error stays until the next change, however long that takes.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(page.has('general-failed')).toBe(true);
+
+    current!.general = null;
+    await changeRestart(page, false);
+    await vi.waitFor(() => expect(markShown(page)).toBe(true));
+    observer.disconnect();
+
+    expect(page.has('general-failed')).toBe(false);
+    expect(together).not.toContain(true);
+  });
+
+  it('ends its timer when the page is closed', async () => {
+    fakeTimers();
+
+    const page = open();
+
+    await ready(page);
+    await changeRestart(page, false);
+    await vi.waitFor(() => expect(markShown(page)).toBe(true));
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+
+    await page.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('fades out only when motion is allowed', () => {
+    const source = readFileSync('src/components/GeneralCard.svelte', 'utf8');
+
+    expect(source).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.mark \{\s*transition: none;/);
   });
 });

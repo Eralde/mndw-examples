@@ -21,9 +21,23 @@ const SLOW_MS = 400;
 let language = $state<Language>(saved);
 // svelte-ignore state_referenced_locally
 let restartNotice = $state(savedNotice);
-let outcome = $state<'saved' | 'failed' | null>(null);
+// The mark "Saved" in the heading is shown for `SHOWN_MS` after the last answer. `failed` is the error line, and the
+// two are never shown together.
+const SHOWN_MS = 3000;
+let marked = $state(false);
+// What a screen reader has to read: it is emptied when a change is sent, and set again by its answer.
+let heard = $state(false);
+let failed = $state(false);
 let sending = false;
 let again = false;
+let slowTimer: ReturnType<typeof setTimeout> | undefined;
+let shownTimer: ReturnType<typeof setTimeout> | undefined;
+
+// The timers end with the page.
+$effect(() => () => {
+  clearTimeout(slowTimer);
+  clearTimeout(shownTimer);
+});
 
 // What the device holds is taken in again whenever nothing of the card's own is on its way.
 $effect(() => {
@@ -44,10 +58,15 @@ async function save(): Promise<void> {
 
   sending = true;
 
-  // An earlier "Saved" stays until the new answer is slow: it is replaced by the answer, not cleared and set again.
-  const timer = setTimeout(() => {
-    outcome = null;
+  // The answer to the change before is not shown for the new one: its mark waits out its time, and a new answer starts
+  // the time again. If the device takes long, the mark and the error go until the answer comes.
+  clearTimeout(shownTimer);
+  heard = false;
+  slowTimer = setTimeout(() => {
+    marked = false;
+    failed = false;
   }, SLOW_MS);
+
   let ok = true;
 
   do {
@@ -55,11 +74,18 @@ async function save(): Promise<void> {
     ok = await onSave({language, restartNotice});
   } while (again);
 
-  clearTimeout(timer);
+  clearTimeout(slowTimer);
   sending = false;
-  outcome = ok ? 'saved' : 'failed';
+  failed = !ok;
+  marked = ok;
+  heard = ok;
 
-  if (!ok) {
+  if (ok) {
+    shownTimer = setTimeout(() => {
+      marked = false;
+      heard = false;
+    }, SHOWN_MS);
+  } else {
     // The device did not take it: the card shows what the device holds.
     language = saved;
     restartNotice = savedNotice;
@@ -72,12 +98,34 @@ async function save(): Promise<void> {
   aria-labelledby="general-title"
   data-testid="general-card"
 >
-  <h2
-    id="general-title"
-    class="mndw-type-heading-3"
-  >
-    {i18n.t('general.title')}
-  </h2>
+  <div class="head">
+    <h2
+      id="general-title"
+      class="mndw-type-heading-3"
+    >
+      {i18n.t('general.title')}
+    </h2>
+    <!-- The mark keeps its place whether it is shown or not, so nothing in the card moves when it comes and goes. -->
+    <span
+      class="mark"
+      aria-hidden="true"
+      data-testid="general-saved-mark"
+      data-shown={marked}
+    >
+      <mndw-icon
+        name="check"
+        size="sm"
+      ></mndw-icon>
+      {i18n.t('general.saved')}
+    </span>
+    <!-- What a screen reader hears: the element stays, and only its text changes. It is empty while the device is
+         asked, so each answer is a change of the text and is read once. -->
+    <span
+      class="sr-only"
+      role="status"
+      data-testid="general-saved"
+    >{heard ? i18n.t('general.saved') : ''}</span>
+  </div>
 
   <mndw-field
     class="field"
@@ -106,15 +154,7 @@ async function save(): Promise<void> {
   >{i18n.t('general.restart')}</mndw-switch>
   <p class="hint">{i18n.t('general.restart-hint')}</p>
 
-  {#if outcome === 'saved'}
-    <p
-      class="hint"
-      role="status"
-      data-testid="general-saved"
-    >
-      {i18n.t('general.saved')}
-    </p>
-  {:else if outcome === 'failed'}
+  {#if failed}
     <p
       class="problem"
       role="alert"
@@ -140,6 +180,45 @@ async function save(): Promise<void> {
 h2,
 p {
   margin: 0;
+}
+
+.head {
+  display: flex;
+  gap: var(--mndw-space-2);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.mark {
+  display: inline-flex;
+  flex: none;
+  gap: var(--mndw-space-1);
+  align-items: center;
+  color: var(--mndw-success);
+  font: var(--mndw-type-caption);
+  font-weight: var(--mndw-weight-semibold);
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.mark[data-shown='true'] {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark {
+    transition: none;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .field {
