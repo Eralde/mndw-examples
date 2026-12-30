@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "widget",
   "label": "Speed test",
-  "description": "Measure the router's internet speed.",
+  "description": "Measure internet speed with iperf3.",
   "entry": "index.js",
   "i18n": {"defaultLocale": "en", "locales": {"en": "i18n/en.json", "ru": "i18n/ru.json"}},
   "size": {"w": 4, "h": 9, "minW": 3, "minH": 2},

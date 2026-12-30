@@ -1,7 +1,7 @@
 {
   "manifest": {
     "label": "Speed test",
-    "description": "Measure router internet speed with iperf3."
+    "description": "Measure internet speed with iperf3."
   },
   "title": "Speed test",
   "action": {
