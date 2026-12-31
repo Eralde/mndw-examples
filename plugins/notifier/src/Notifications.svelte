@@ -5,6 +5,7 @@ import {createTranslator} from '@mndw/sdk/svelte';
 import ChannelCard from './components/ChannelCard.svelte';
 import DiagnosticsCard from './components/DiagnosticsCard.svelte';
 import GeneralCard from './components/GeneralCard.svelte';
+import KindsCard from './components/KindsCard.svelte';
 import {
   CHANNEL_IDS,
   type ChannelId,
@@ -12,6 +13,7 @@ import {
   type ChannelState,
   type ChatSearch,
   type Diagnostics,
+  type KindsChange,
   type Language,
   type Reply,
   type SendResult,
@@ -41,7 +43,7 @@ let failedReads = 0;
 // A read that was asked for before a change the page made itself is about the old state: it may not undo the change.
 // `clock` numbers the reads and the changes, and `wrote` holds the number of the last change of each channel.
 let clock = 0;
-const wrote: Partial<Record<ChannelId | 'general', number>> = {};
+const wrote: Partial<Record<ChannelId | 'general' | 'kinds', number>> = {};
 
 // One read that fails on a slow link is not news: the cards are locked, and the notice shown, after two in a row (or
 // at once when there is nothing on the page yet). A locked card takes the focus away from a field that is typed in.
@@ -69,8 +71,9 @@ const keepNewer = (read: Snapshot, asked: number): Snapshot => {
   }
 
   const channels = {...read.channels};
-  const general = (wrote.general ?? 0) > asked
-    ? {language: snapshot.language, restartNotice: snapshot.restartNotice}
+  const general = (wrote.general ?? 0) > asked ? {language: snapshot.language} : {};
+  const kinds = (wrote.kinds ?? 0) > asked
+    ? {kinds: snapshot.kinds, noticePlugins: snapshot.noticePlugins}
     : {};
 
   for (const id of CHANNEL_IDS) {
@@ -79,7 +82,7 @@ const keepNewer = (read: Snapshot, asked: number): Snapshot => {
     }
   }
 
-  return {...read, ...general, channels};
+  return {...read, ...general, ...kinds, channels};
 };
 
 async function loadDiagnostics(): Promise<void> {
@@ -163,11 +166,22 @@ async function discard(id: ChannelId): Promise<boolean> {
   return reply.ok;
 }
 
+async function resetChannel(id: ChannelId): Promise<Reply<ChannelState>> {
+  const reply = await client.resetChannel(id);
+
+  if (reply.ok) {
+    withChannel(id, reply.value);
+    void loadDiagnostics();
+  }
+
+  return reply;
+}
+
 async function findChats(input: {token?: string; api: string; proxy: string}): Promise<Reply<ChatSearch>> {
   return await client.findChats(input);
 }
 
-async function saveGeneral(general: {language: Language; restartNotice: boolean}): Promise<boolean> {
+async function saveGeneral(general: {language: Language}): Promise<boolean> {
   const asked = ++clock;
   const reply = await client.saveGeneral(general);
 
@@ -175,6 +189,18 @@ async function saveGeneral(general: {language: Language; restartNotice: boolean}
     // A channel that was changed while this was on its way stays as it is.
     snapshot = keepNewer(reply.value, asked);
     wrote.general = ++clock;
+  }
+
+  return reply.ok;
+}
+
+async function saveKinds(change: KindsChange): Promise<boolean> {
+  const asked = ++clock;
+  const reply = await client.saveKinds(change);
+
+  if (reply.ok) {
+    snapshot = keepNewer(reply.value, asked);
+    wrote.kinds = ++clock;
   }
 
   return reply.ok;
@@ -208,25 +234,44 @@ async function saveGeneral(general: {language: Language; restartNotice: boolean}
 
       <GeneralCard
         language={snapshot.language}
-        restartNotice={snapshot.restartNotice}
         i18n={$translator}
         onSave={saveGeneral}
       />
 
-      {#each CHANNEL_IDS as id (id)}
-        <ChannelCard
-          def={CHANNELS[id]}
-          channel={snapshot.channels[id]}
-          now={snapshot.now}
-          i18n={$translator}
-          noWget={snapshot.wget === 'none'}
-          onSave={saveChannel}
-          onSwitch={(enabled) => switchChannel(id, enabled)}
-          onTest={() => testChannel(id)}
-          onDiscard={() => discard(id)}
-          onFindChats={findChats}
-        />
-      {/each}
+      <KindsCard
+        kinds={snapshot.kinds}
+        plugins={snapshot.noticePlugins}
+        channelSetUp={CHANNEL_IDS.some((id) => snapshot?.channels[id].configured === true)}
+        i18n={$translator}
+        onChange={saveKinds}
+      />
+
+      <div
+        class="card"
+        data-testid="channels-card"
+      >
+        <mndw-accordion
+          multiple
+          chevron="start"
+        >
+          {#each CHANNEL_IDS as id (id)}
+            <ChannelCard
+              def={CHANNELS[id]}
+              channel={snapshot.channels[id]}
+              now={snapshot.now}
+              i18n={$translator}
+              noWget={snapshot.wget === 'none'}
+              onSave={saveChannel}
+              onSwitch={(enabled) => switchChannel(id, enabled)}
+              onTest={() => testChannel(id)}
+              onDiscard={() => discard(id)}
+              onReset={() => resetChannel(id)}
+              overlay={context.overlay}
+              onFindChats={findChats}
+            />
+          {/each}
+        </mndw-accordion>
+      </div>
 
       <DiagnosticsCard
         {diagnostics}
@@ -254,6 +299,14 @@ async function saveGeneral(general: {language: Language; restartNotice: boolean}
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--mndw-space-4);
+}
+
+.card {
+  padding: var(--mndw-space-2) var(--mndw-space-4);
+  border: var(--mndw-border-w) solid var(--mndw-border);
+  border-radius: var(--mndw-radius-md);
+  background: var(--mndw-surface-raised);
+  box-shadow: var(--mndw-shadow-1);
 }
 
 .stale {

@@ -16,7 +16,22 @@ let {diagnostics, failed, i18n, onRefresh}: Props = $props();
 // The limits the backend keeps to, named in the text so the page does not hide them.
 const LIMITS = {queue: 50, hours: 24, perHour: 20, summary: 5};
 
-const COUNTERS = ['sent', 'failed', 'dropped', 'expired', 'lost', 'summaries', 'tests'] as const;
+const COUNTERS = [
+  'sent',
+  'failed',
+  'dropped',
+  'expired',
+  'lost',
+  'summaries',
+  'tests',
+  'events',
+  'unknown',
+  'repeats',
+] as const;
+
+// How the reading of the event bus stands; a state the page has no words for is shown as it is.
+const BUS_STATES = ['ok', 'starting', 'no-service', 'not-permitted', 'closed'];
+const busText = (state: string): string => BUS_STATES.includes(state) ? i18n.t(`diag.bus.${state}`) : state;
 
 const count = (name: string): number => diagnostics?.counters[name] ?? 0;
 const waiting = $derived(['telegram', 'ntfy', 'webhook'].reduce((sum, name) => sum + count(`waiting_${name}`), 0));
@@ -70,6 +85,10 @@ const waiting = $derived(['telegram', 'ntfy', 'webhook'].reduce((sum, name) => s
           <div>
             <dt>{i18n.t('diag.uptime')}</dt>
             <dd>{formatSpan(count('uptimeSeconds'), i18n)}</dd>
+          </div>
+          <div>
+            <dt>{i18n.t('diag.bus')}</dt>
+            <dd data-testid="diag-bus">{busText(diagnostics.bus)}</dd>
           </div>
           <div>
             <dt>{i18n.t('diag.waiting')}</dt>

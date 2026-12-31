@@ -1,7 +1,7 @@
 <script lang="ts">
 import {tick} from 'svelte';
-import type {Translator} from '@mndw/sdk';
-import type {MndwInput, MndwSelect, MndwSwitch} from '@mndw/ui';
+import type {OverlayService, Translator} from '@mndw/sdk';
+import type {MndwAccordionItem, MndwInput, MndwSelect, MndwSwitch} from '@mndw/ui';
 import type {ChannelInput, ChannelState, Chat, ChatSearch, Reply, SendResult} from '../model/api';
 import {type ChannelDef, type FieldDef, plainFieldsOf, secretsOf} from '../model/channels';
 import {failureText, fieldReasonText, sendReasonText} from '../model/error-text';
@@ -21,10 +21,15 @@ interface Props {
   onSwitch: (enabled: boolean) => Promise<Reply<ChannelState>>;
   onTest: () => Promise<Reply<SendResult>>;
   onDiscard: () => Promise<boolean>;
+  /** Takes everything of the channel away from the device, in one request. */
+  onReset: () => Promise<Reply<ChannelState>>;
+  /** The dialog that asks before the settings are removed. */
+  overlay: OverlayService;
   onFindChats: (input: {token?: string; api: string; proxy: string}) => Promise<Reply<ChatSearch>>;
 }
 
-let {def, channel, now, i18n, noWget, onSave, onSwitch, onTest, onDiscard, onFindChats}: Props = $props();
+let {def, channel, now, i18n, noWget, onSave, onSwitch, onTest, onDiscard, onReset, overlay, onFindChats}: Props =
+  $props();
 
 // The channel is fixed for the life of the card.
 // svelte-ignore state_referenced_locally
@@ -45,14 +50,18 @@ let changing = $state<Record<string, boolean>>({});
 let removing = $state<Record<string, boolean>>({});
 let problems = $state<Record<string, string>>({});
 let formProblem = $state<string | null>(null);
-let working = $state<'save' | 'switch' | 'test' | 'chats' | 'discard' | null>(null);
+let working = $state<'save' | 'switch' | 'test' | 'chats' | 'discard' | 'reset' | null>(null);
+// Why the settings were not removed, said under the button and, in a folded row, in the line of the row.
+let resetProblem = $state<string | null>(null);
+// The dialog of Remove settings is open: a second press does not ask again.
+let asking = false;
 // A device answers in a few milliseconds, and a card that greys out for that long blinks. Nothing shows that the device
 // is being asked until it has taken `SLOW_MS`.
 const SLOW_MS = 400;
 let slow = $state(false);
-// Presses of Save, Cancel, Test and Find chat while the switch is asked: they are not lost, and they run once, after
-// the answer.
-type Press = 'save' | 'cancel' | 'test' | 'find';
+// Presses of Save, Cancel, Test, Find chat and Remove settings while the switch is asked: they are not lost, and they
+// run once, after the answer.
+type Press = 'save' | 'cancel' | 'test' | 'find' | 'remove';
 let queued: Press[] = [];
 
 $effect(() => {
@@ -83,11 +92,11 @@ let justSaved = $state(false);
 let testResult = $state<{ok: boolean; text: string} | null>(null);
 let chats = $state<Chat[] | null>(null);
 let chatsProblem = $state<string | null>(null);
-// A channel that is not set up shows one line until the person opens it; one that is set up is always open.
-let opened = $state(false);
+// Every row starts folded. It opens when the person opens it, and by itself only for the "Set up" button and for a
+// field that a save refused. What was typed in a folded row stays, because the fields stay on the page.
+let rowOpen = $state(false);
 let fields = $state<HTMLElement | null>(null);
-let root = $state<HTMLElement | null>(null);
-const isOpen = $derived(opened || channel.configured);
+let root = $state<MndwAccordionItem | null>(null);
 
 const adopt = (next: ChannelState): void => {
   values = {...next.values};
@@ -124,7 +133,7 @@ const dirty = $derived(
 );
 const switchedOn = $derived(pendingEnabled ?? channel.enabled);
 // A channel that is on is never saved without what it sends with, and one that is not set up yet is saved only when it
-// is complete: its first save turns it on.
+// is complete. A save never turns a channel on: the switch does.
 const needsAll = $derived(!channel.configured || channel.enabled);
 // The fields that are missing are marked only on a channel that is on: one that is not set up is not scolded.
 const marked = $derived(channel.configured && channel.enabled);
@@ -155,23 +164,48 @@ const missing = $derived.by((): string[] => {
 const repeatsMissing = $derived(secrets.some(needsRepeat));
 const canSave = $derived(dirty && !repeatsMissing && !(needsAll && missing.length > 0));
 
-const status = $derived.by((): 'setup' | 'off' | 'on' | 'waiting' | 'stopped' => {
-  if (!channel.configured) {
-    return 'setup';
-  } else if (!channel.enabled) {
-    return 'off';
+// The badge beside the switch names only what the switch does not: messages that wait, and a channel that stopped.
+const badge = $derived.by((): 'waiting' | 'stopped' | null => {
+  if (!channel.configured || !channel.enabled) {
+    return null;
   } else if (channel.stopped !== null) {
     return 'stopped';
   }
 
-  return channel.waiting > 0 ? 'waiting' : 'on';
+  return channel.waiting > 0 ? 'waiting' : null;
 });
+
+// Whether the device holds something of the channel that can be removed. A channel that lacks a value (an empty chat
+// was saved) may still hold a secret, and Remove settings is the only way to take it away.
+const removable = $derived(channel.configured || secrets.some((field) => channel.secrets[field.name] === true));
 
 const canTest = $derived(!dirty && channel.configured && !noWget);
 const canFind = $derived(
   id === 'telegram' && !noWget
     && ((typed.token ?? '') !== '' || (channel.secrets.token === true && !mustRepeat && removing.token !== true)),
 );
+
+// The one line a row says about itself in `status`, seen when the row is folded too: the first of these that applies.
+// What the open form already says is left out, so nothing shows twice: the form words a refused save, a stopped
+// channel with waiting messages, changes that are not saved, and the reason the settings were not removed.
+type LineKind = 'switch' | 'refused' | 'removal' | 'stopped' | 'unsaved';
+const line = $derived.by((): {kind: LineKind; text: string} | null => {
+  const formUnsaved = dirty && ((needsAll && missing.length > 0) || channel.configured);
+
+  if (switchProblem !== null) {
+    return {kind: 'switch', text: switchProblem};
+  } else if ((formProblem !== null || Object.keys(problems).length > 0) && !rowOpen) {
+    return {kind: 'refused', text: i18n.t('save.failed')};
+  } else if (resetProblem !== null && !rowOpen) {
+    return {kind: 'removal', text: i18n.t('reset.failed')};
+  } else if (channel.stopped !== null && !(rowOpen && channel.waiting > 0)) {
+    return {kind: 'stopped', text: i18n.t('state.stopped')};
+  } else if (dirty && !(rowOpen && formUnsaved)) {
+    return {kind: 'unsaved', text: i18n.t('channel.unsaved-changes')};
+  }
+
+  return null;
+});
 
 const lastErrorText = $derived(
   channel.lastError === null ? null : sendReasonText(channel.lastError.code, channel.lastError.http, i18n),
@@ -182,6 +216,7 @@ const touched = (name?: string): void => {
   justSaved = false;
   testResult = null;
   formProblem = null;
+  resetProblem = null;
 
   if (name !== undefined && problems[name] !== undefined) {
     const {[name]: _gone, ...rest} = problems;
@@ -196,8 +231,8 @@ const fieldLabel = (field: FieldDef): string => i18n.t(`field.${id}.${field.name
 const fieldHint = (field: FieldDef): string => field.hint === true ? i18n.t(`hint.${id}.${field.name}`) : '';
 
 // What the person pressed Save on has to keep the focus somewhere: the Save button is disabled while the request runs
-// and after a save that went through. The focus goes to the confirmation, or to the field that was refused, or back to
-// Save.
+// and after a save that went through. The focus goes to the confirmation, or to the field that was refused (its row
+// opens first), or back to Save.
 async function save(): Promise<void> {
   if (!canSave || !free) {
     return;
@@ -210,16 +245,15 @@ async function save(): Promise<void> {
   } else if (outcome === 'failed') {
     await focusIn(`${id}-save`);
   } else {
-    await focusIn(`${id}-${outcome}`);
+    await focusIn(`${id}-${outcome}`, true);
   }
 }
 
 async function submit(): Promise<'saved' | 'failed' | string> {
-  // The card that Save was pressed in stays open, whatever the answer says about the channel being set up.
-  opened = true;
   working = 'save';
   problems = {};
   formProblem = null;
+  resetProblem = null;
   justSaved = false;
 
   const inputSecrets: Record<string, string> = {};
@@ -232,11 +266,10 @@ async function submit(): Promise<'saved' | 'failed' | string> {
     }
   }
 
-  // A channel that is set up keeps its switch where it is, so a page that was left open cannot switch it back; the first
-  // save of one that is not set up turns it on.
+  // A save leaves the switch where it is, so a page that was left open cannot switch it back; the first save of a
+  // channel that was not set up leaves it off.
   const input: ChannelInput = {
     id,
-    ...(channel.configured ? {} : {enabled: true}),
     values: Object.fromEntries(
       plain.map((field) => [field.name, field.name === 'priority' ? Number(values[field.name]) : trimmed(field.name)]),
     ),
@@ -269,6 +302,11 @@ async function submit(): Promise<'saved' | 'failed' | string> {
   if (failure.code !== null && failure.field !== null) {
     problems = {[failure.field]: fieldReasonText(id, failure.code, i18n)};
 
+    // A secret that shows as "Set" has no input to say it in: its input opens.
+    if (secrets.some((field) => field.name === failure.field)) {
+      changing = {...changing, [failure.field]: true};
+    }
+
     return failure.field;
   }
 
@@ -292,6 +330,7 @@ async function flip(event: Event): Promise<void> {
   working = 'switch';
   pendingEnabled = next;
   switchProblem = null;
+  resetProblem = null;
 
   let reply: Reply<ChannelState> | null = null;
 
@@ -323,7 +362,7 @@ const switchFailure = (next: boolean, reply: Reply<ChannelState> | null): string
   return `${lead} ${reply.ok ? '' : failureText(reply.failure, i18n, 'request')}`.trim();
 };
 
-// A press of one of the four buttons: it starts at once when nothing is asked, waits for the answer of the switch, and
+// A press of one of the five buttons: it starts at once when nothing is asked, waits for the answer of the switch, and
 // is dropped while anything else is asked (the button does not look pressable then, once the device is slow).
 const press = (kind: Press): void => {
   if (working === 'switch') {
@@ -342,6 +381,8 @@ const run = async (kind: Press): Promise<void> => {
     cancel();
   } else if (kind === 'test') {
     await test();
+  } else if (kind === 'remove') {
+    await removeSettings();
   } else {
     await findChat();
   }
@@ -354,7 +395,15 @@ async function runQueued(): Promise<void> {
   queued = [];
 
   for (const kind of todo) {
-    const pressable = kind === 'save' ? canSave : kind === 'cancel' ? dirty : kind === 'test' ? canTest : canFind;
+    const pressable = kind === 'save'
+      ? canSave
+      : kind === 'cancel'
+      ? dirty
+      : kind === 'test'
+      ? canTest
+      : kind === 'remove'
+      ? removable
+      : canFind;
 
     if (pressable && free) {
       await run(kind);
@@ -366,30 +415,42 @@ function cancel(): void {
   adopt(channel);
   touched();
 
-  // The Cancel button is disabled now, so the focus goes to the first thing of the card that can take it.
-  if (channel.configured) {
+  // The Cancel button is disabled now, so the focus goes to the first thing of the card that can take it, if the row is
+  // open: the focus never goes into a folded row.
+  if (channel.configured && rowOpen) {
     void tick().then(() => fields?.querySelector<HTMLElement>('mndw-input, mndw-select, mndw-button')?.focus());
   }
 
   // What was never set up goes back to its line, and the focus goes with it: the button that had it is hidden now.
   if (!channel.configured) {
-    opened = false;
+    rowOpen = false;
     void tick().then(() => root?.querySelector<HTMLElement>(`[data-testid="${id}-setup"]`)?.focus());
   }
 }
 
-const focusIn = async (testId: string): Promise<void> => {
+// Opens the row and waits until its panel is shown, so that a focus sent into it lands.
+const reveal = async (): Promise<void> => {
+  rowOpen = true;
   await tick();
-  fields?.querySelector<HTMLElement>(`[data-testid="${testId}"]`)?.focus();
+  await root?.updateComplete;
 };
 
-async function toggleSetup(): Promise<void> {
-  opened = !opened;
-
-  if (opened) {
+// `reveal`: the field is the answer to what the person did, so its row opens. Without it a folded row gets no focus.
+const focusIn = async (testId: string, opens = false): Promise<void> => {
+  if (opens) {
+    await reveal();
+  } else {
     await tick();
-    fields?.querySelector<HTMLElement>('mndw-input, mndw-select')?.focus();
   }
+
+  if (rowOpen) {
+    fields?.querySelector<HTMLElement>(`[data-testid="${testId}"]`)?.focus();
+  }
+};
+
+async function setUp(): Promise<void> {
+  await reveal();
+  fields?.querySelector<HTMLElement>('mndw-input, mndw-select')?.focus();
 }
 
 async function test(): Promise<void> {
@@ -468,76 +529,138 @@ async function discard(): Promise<void> {
   working = null;
 }
 
-// The secrets whose removal has a sentence of its own.
-const CHANNEL_REMOVING: ReadonlySet<string> = new Set(['telegram.token']);
+// Asks, and then takes everything of the channel away in one request. A refusal of the dialog changes nothing and gives
+// the focus back. Afterwards the row shows "Set up" and is folded; what was typed is gone with the rest.
+async function removeSettings(): Promise<void> {
+  if (!removable || !free || asking) {
+    return;
+  }
+
+  const name = i18n.t(`channel.${id}`);
+  const advice = id === 'telegram' ? ` ${i18n.t('reset.revoke')}` : '';
+
+  asking = true;
+
+  const confirmed = await overlay.confirm({
+    title: i18n.t('reset.title', {channel: name}),
+    message: `${i18n.t('reset.message')}${advice}`,
+    confirmLabel: i18n.t('action.reset'),
+    danger: true,
+  });
+
+  asking = false;
+
+  if (!confirmed) {
+    await focusIn(`${id}-reset`);
+
+    return;
+  }
+
+  working = 'reset';
+  resetProblem = null;
+
+  let reply: Reply<ChannelState> | null = null;
+
+  try {
+    reply = await onReset();
+  } catch {
+    reply = null;
+  }
+
+  working = null;
+
+  if (reply?.ok !== true) {
+    resetProblem = removalFailure(reply);
+    await focusIn(`${id}-reset`);
+
+    return;
+  }
+
+  adopt(reply.value);
+  touched();
+  chats = null;
+  chatsProblem = null;
+  switchProblem = null;
+  rowOpen = false;
+  await tick();
+  root?.querySelector<HTMLElement>(`[data-testid="${id}-setup"]`)?.focus();
+}
+
+const removalFailure = (reply: Reply<ChannelState> | null): string => {
+  const lead = i18n.t('reset.failed');
+
+  if (reply === null) {
+    return `${lead} ${i18n.t('error.service')}`;
+  }
+
+  return `${lead} ${reply.ok ? '' : failureText(reply.failure, i18n, 'request')}`.trim();
+};
 
 const chatKind = (type: string): string => {
   return ['private', 'group', 'supergroup', 'channel'].includes(type) ? i18n.t(`chats.type.${type}`) : type;
 };
 </script>
 
-<section
-  class="card"
-  aria-labelledby={`${id}-title`}
+<mndw-accordion-item
+  heading-level={2}
+  open={rowOpen}
+  onmndwaccordiontoggle={(event: CustomEvent<{open: boolean}>) => {
+    rowOpen = event.detail.open;
+  }}
   data-testid={`channel-${id}`}
   bind:this={root}
 >
-  <div class="head">
-    <h2
-      id={`${id}-title`}
-      class="mndw-type-heading-3"
-    >
-      {i18n.t(`channel.${id}`)}
-    </h2>
+  <span slot="title">{i18n.t(`channel.${id}`)}</span>
+  {#if badge !== null || channel.configured || !rowOpen}
     <span
-      class={[
-        'mndw-badge',
-        status === 'on' && 'mndw-badge--success',
-        status === 'waiting' && 'mndw-badge--warning',
-        status === 'stopped' && 'mndw-badge--danger',
-      ]}
-      data-testid={`${id}-status`}
-      data-status={status}
-    >{i18n.t(`channel.status.${status}`)}</span>
-    {#if !channel.configured}
-      <mndw-button
-        size="sm"
-        variant={isOpen ? 'secondary' : 'primary'}
-        data-testid={`${id}-setup`}
-        aria-expanded={isOpen ? 'true' : 'false'}
-        aria-controls={`${id}-fields`}
-        onclick={() => void toggleSetup()}
-      >{i18n.t('action.set-up')}</mndw-button>
-    {/if}
-  </div>
-
-  <p class="hint">{i18n.t(`channel.${id}.about`)}</p>
+      slot="actions"
+      class="row-actions"
+    >
+      {#if badge !== null}
+        <span
+          class={['mndw-badge', 'badge', badge === 'waiting' ? 'mndw-badge--warning' : 'mndw-badge--danger']}
+          data-testid={`${id}-status`}
+          data-status={badge}
+        >{i18n.t(`channel.status.${badge}`)}</span>
+      {/if}
+      {#if channel.configured}
+        <mndw-switch
+          data-testid={`${id}-enabled`}
+          aria-label={i18n.t(`channel.${id}`)}
+          checked={switchedOn}
+          disabled={waiting && working !== 'switch'}
+          aria-busy={waiting && working === 'switch' ? 'true' : 'false'}
+          onchange={(event: Event) => void flip(event)}
+        ></mndw-switch>
+      {:else if !rowOpen}
+        <mndw-button
+          size="sm"
+          variant="primary"
+          data-testid={`${id}-setup`}
+          onclick={() => void setUp()}
+        >{i18n.t('action.set-up')}</mndw-button>
+      {/if}
+    </span>
+  {/if}
+  {#if line !== null}
+    <p
+      slot="status"
+      class={['line', line.kind !== 'unsaved' && 'problem']}
+      role={line.kind === 'switch' ? 'alert' : undefined}
+      data-testid={`${id}-line`}
+      data-line={line.kind}
+    >
+      {line.text}
+    </p>
+  {/if}
 
   <div
     id={`${id}-fields`}
     class="fields"
     data-testid={`${id}-fields`}
-    hidden={!isOpen}
     bind:this={fields}
   >
-    {#if channel.configured}
-      <mndw-switch
-        data-testid={`${id}-enabled`}
-        checked={switchedOn}
-        disabled={waiting && working !== 'switch'}
-        aria-busy={waiting && working === 'switch' ? 'true' : 'false'}
-        onchange={(event: Event) => void flip(event)}
-      >{i18n.t('channel.enabled')}</mndw-switch>
-      {#if switchProblem !== null}
-        <p
-          class="problem"
-          role="alert"
-          data-testid={`${id}-switch-problem`}
-        >
-          {switchProblem}
-        </p>
-      {/if}
-    {/if}
+    <p class="hint">{i18n.t(`channel.${id}.about`)}</p>
 
     {#each def.fields as field (field.name)}
       {#if field.secret === true}
@@ -701,8 +824,29 @@ const chatKind = (type: string): string => {
         >{i18n.t('action.discard')}</mndw-button>
       </div>
     {/if}
+
+    {#if removable}
+      <div class="remove">
+        <mndw-button
+          size="sm"
+          variant="danger"
+          data-testid={`${id}-reset`}
+          disabled={waiting}
+          onclick={() => press('remove')}
+        >{i18n.t('action.reset')}</mndw-button>
+        {#if resetProblem !== null}
+          <p
+            class="problem"
+            role="alert"
+            data-testid={`${id}-reset-problem`}
+          >
+            {resetProblem}
+          </p>
+        {/if}
+      </div>
+    {/if}
   </div>
-</section>
+</mndw-accordion-item>
 
 {#snippet removeButton(field: FieldDef)}
   <mndw-button
@@ -734,21 +878,7 @@ const chatKind = (type: string): string => {
       data-testid={`${id}-${field.name}-removing`}
     >
       <span class="label">{fieldLabel(field)}</span>
-      <p class="hint">
-        {
-          i18n.t(
-            CHANNEL_REMOVING.has(`${id}.${field.name}`) ? `secret.removing.${id}.${field.name}` : 'secret.removing',
-          )
-        }
-      </p>
-      {#if marked && missing.includes(field.name)}
-        <p
-          class="problem"
-          data-testid={`${id}-${field.name}-needed`}
-        >
-          {i18n.t('field-error.required')}
-        </p>
-      {/if}
+      <p class="hint">{i18n.t('secret.removing')}</p>
     </div>
   {:else if secretShown(field)}
     <mndw-field
@@ -772,7 +902,7 @@ const chatKind = (type: string): string => {
         }}
       ></mndw-input>
     </mndw-field>
-    {#if channel.secrets[field.name] === true}
+    {#if channel.secrets[field.name] === true && field.optional === true}
       <div class="secret-actions">{@render removeButton(field)}</div>
     {/if}
   {:else}
@@ -797,7 +927,9 @@ const chatKind = (type: string): string => {
           void focusIn(`${id}-${field.name}`);
         }}
       >{i18n.t('action.change')}</mndw-button>
-      {@render removeButton(field)}
+      {#if field.optional === true}
+        {@render removeButton(field)}
+      {/if}
     </div>
   {/if}
 {/snippet}
@@ -865,18 +997,6 @@ const chatKind = (type: string): string => {
 {/snippet}
 
 <style>
-.card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--mndw-space-3);
-  padding: var(--mndw-space-4);
-  border: var(--mndw-border-w) solid var(--mndw-border);
-  border-radius: var(--mndw-radius-md);
-  background: var(--mndw-surface-raised);
-  box-shadow: var(--mndw-shadow-1);
-}
-
-h2,
 p,
 dl,
 dd,
@@ -884,25 +1004,37 @@ ul {
   margin: 0;
 }
 
-.head {
-  display: flex;
-  flex-wrap: wrap;
+.row-actions {
+  display: inline-flex;
   gap: var(--mndw-space-2);
   align-items: center;
 }
 
-.head h2 {
-  margin-right: auto;
+/* On a touch screen the tap areas of neighbors keep a gap of --mndw-space-2: the title button, the switch and the
+   next row are 44 px high or wide, and the tap area of a switch is larger than the switch. A mouse keeps the density. */
+@media (pointer: coarse) {
+  mndw-accordion-item {
+    padding-block: var(--mndw-space-1);
+  }
+
+  .row-actions {
+    padding-inline-start: var(--mndw-space-2);
+  }
+}
+
+.badge {
+  white-space: nowrap;
+}
+
+.line {
+  overflow-wrap: anywhere;
 }
 
 .fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--mndw-space-3);
-}
-
-.fields[hidden] {
-  display: none;
+  padding-block: var(--mndw-space-2);
 }
 
 .field {
@@ -955,6 +1087,12 @@ ul {
   flex-wrap: wrap;
   gap: var(--mndw-space-3);
   align-items: center;
+}
+
+.remove {
+  display: grid;
+  gap: var(--mndw-space-2);
+  justify-items: start;
 }
 
 .found {

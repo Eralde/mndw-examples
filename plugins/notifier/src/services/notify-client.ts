@@ -6,6 +6,7 @@ import type {
   ChannelState,
   ChatSearch,
   Diagnostics,
+  KindsChange,
   Language,
   Reply,
   SendResult,
@@ -69,11 +70,13 @@ export class NotifyClient {
     return decodeDiagnostics(body);
   }
 
-  public async saveGeneral(
-    general: {language: Language; restartNotice: boolean},
-    signal?: AbortSignal,
-  ): Promise<Reply<Snapshot>> {
+  public async saveGeneral(general: {language: Language}, signal?: AbortSignal): Promise<Reply<Snapshot>> {
     return await this.reply('settings', {body: {...general}, signal}, decodeSnapshot);
+  }
+
+  /** Changes what is told about. Only what the change names is changed, so two switches never undo each other. */
+  public async saveKinds(change: KindsChange, signal?: AbortSignal): Promise<Reply<Snapshot>> {
+    return await this.reply('settings', {body: {kinds: change}, signal}, decodeSnapshot);
   }
 
   public async saveChannel(input: ChannelInput, signal?: AbortSignal): Promise<Reply<ChannelState>> {
@@ -99,6 +102,11 @@ export class NotifyClient {
 
   public async discard(id: ChannelId, signal?: AbortSignal): Promise<Reply<ChannelState>> {
     return await this.reply('channel-clear', {body: {id}, signal}, (answer) => decodeChannel(answer, id));
+  }
+
+  /** Takes everything of a channel away: one request, and the device does all of it or none. */
+  public async resetChannel(id: ChannelId, signal?: AbortSignal): Promise<Reply<ChannelState>> {
+    return await this.reply('channel-reset', {body: {id}, signal}, (answer) => decodeChannel(answer, id));
   }
 
   /** Lists the chats that wrote to the bot. A token that is left out is the stored one. */

@@ -1,140 +1,42 @@
 // What happens to waiting messages: when they are sent, how a failure is answered, and what survives a restart.
-// Each test starts the plugin on a data folder it seeded, with the fake clock at the epoch. A seeded message has a
-// time before the epoch (`at` below zero), as one that waited before the restart would.
 import assert from 'node:assert/strict';
-import {readFileSync, readdirSync} from 'node:fs';
+import {chmodSync, readFileSync, readdirSync} from 'node:fs';
 import path from 'node:path';
 import {afterEach, test} from 'node:test';
 
-import {advanceClock, call, golden, logOf, readState, saveChannel, seconds, sleep, stub, waitUntil} from './lib.js';
-import {dataFolder, documents, readDocument, removeFolder, startHost} from './host.js';
+import {
+  advanceClock,
+  advanceUntil,
+  bus,
+  call,
+  golden,
+  logOf,
+  readState,
+  saveChannel,
+  seconds,
+  sleep,
+  stub,
+  waitUntil,
+} from './lib.js';
+import {documents, readDocument} from './host.js';
+import {
+  TOKEN,
+  arrive,
+  channelOf,
+  channelSettings,
+  cleanup,
+  counted,
+  message,
+  plannedIn,
+  quiet,
+  restart,
+  seed,
+  start,
+  textOf,
+  tryAgain,
+} from './support.js';
 
-const TOKEN = '123456:SECRET_telegram_token';
-
-const channelSettings = {
-  telegram: {enabled: true, api: 'https://telegram.test', chat: '4242', proxy: ''},
-  ntfy: {enabled: true, server: 'https://ntfy.test', priority: 3, proxy: ''},
-};
-
-const SEED_SECRETS = {telegram: {token: TOKEN}, ntfy: {topic: 'secret-topic-name'}};
-
-const message = (text, at = -60) => ({text, at});
-
-/** Documents for a device with Telegram on, and whatever else the test adds. */
-const seed = (extra = {}, channels = ['telegram'], language = 'en') => ({
-  'settings.json': {
-    language,
-    restartNotice: true,
-    channels: Object.fromEntries(channels.map((name) => [name, channelSettings[name]])),
-  },
-  'secrets.json': Object.fromEntries(channels.map((name) => [name, SEED_SECRETS[name]])),
-  ...extra,
-});
-
-const running = [];
-
-afterEach(async () => {
-  while (running.length > 0) {
-    const {host, data} = running.pop();
-
-    await host.stop();
-    removeFolder(data);
-  }
-});
-
-/** Starts the plugin on a seeded folder; `quiet` keeps the restart notice away (the device was up for a day). */
-const start = async (documentsToSeed, {uptime = 86400, boot = 'boot-one', replies = {}} = {}) => {
-  stub.reset();
-  lateTimers.left = 1;
-  stub.facts(`uptime=${uptime}\nboot=${boot}\nhostname=test-device\nwget=wget-ssl\n`);
-
-  // The first send happens as the plugin starts, so how it goes is decided before.
-  for (const [which, answer] of Object.entries(replies)) {
-    stub.reply(which, answer);
-  }
-
-  const data = dataFolder(documentsToSeed);
-  const host = await startHost(data);
-
-  running.push({host, data});
-
-  return {data, host};
-};
-
-/** Restarts the plugin on the folder it left. The fake clock starts at the epoch again. */
-const restart = async (current) => {
-  await current.host.stop();
-  running.pop();
-
-  const host = await startHost(current.data);
-
-  running.push({host, data: current.data});
-
-  return {data: current.data, host};
-};
-
-/** Time for the plugin to do something that it should not do: a message that is not sent leaves nothing to wait for. */
-const quiet = () => sleep(300);
-
-/** Waits until the counters on the device's storage show something: they are written after the queue and the state. */
-const counted = (data, check) => {
-  return waitUntil(
-    'the counters are written',
-    async () => documents(data).includes('state.json') ? readDocument(data, 'state.json').counters : {},
-    check,
-  );
-};
-
-// The host's fake clock arms a timer at *the clock's time when it is armed* plus the delay, and the clock is moved over
-// HTTP, so a step that lands between the plugin working out its wait and arming the timer makes that one timer a whole
-// delay late. That is rare and is not the plugin's fault, so each test may have one late timer; a second one is a
-// plugin that waits too long, and the test fails by its own assertion.
-const lateTimers = {left: 1};
-const ON_TIME_MS = 1500;
-
-/** Waits for the n-th call after the clock moved to the time of a retry; a late timer is caught up with `catchUp` s. */
-const arrive = async (calls, catchUp = 600) => {
-  for (;;) {
-    const deadline = Date.now() + ON_TIME_MS;
-
-    while (Date.now() < deadline) {
-      if (stub.count() >= calls) {
-        return stub.waitFor(calls);
-      }
-
-      await sleep(10);
-    }
-
-    if (lateTimers.left === 0) {
-      throw new Error(`call ${calls} did not come at its planned time: ${JSON.stringify(await channelOf())}`);
-    }
-
-    lateTimers.left -= 1;
-    await advanceClock(seconds(catchUp));
-  }
-};
-
-/** Moves the clock to the planned time of the next try, and waits for that try. */
-const tryAgain = async (calls) => {
-  const channel = await waitUntil('a next try is planned', () => channelOf(), (value) => value.nextTryAt !== undefined);
-  const {now} = await readState();
-
-  await advanceClock(seconds(channel.nextTryAt - now));
-
-  return arrive(calls);
-};
-
-/** Waits until the plugin has planned its next try this many seconds ahead of the device's clock. */
-const plannedIn = (delay) =>
-  waitUntil(
-    `a try planned ${delay} s ahead`,
-    async () => ({channel: await channelOf(), now: (await readState()).now}),
-    ({channel, now}) => channel.nextTryAt !== undefined && Math.abs(channel.nextTryAt - now - delay) <= 1,
-  );
-
-const channelOf = async (name = 'telegram') => (await readState()).channels[name];
-
-const textOf = (sent) => sent.body.text;
+afterEach(cleanup);
 
 test('a message that waited before a restart is sent when the plugin starts, and the queue document goes', async () => {
   const {data} = await start(seed({'queue.json': {telegram: [message('first')]}}));
@@ -162,6 +64,7 @@ test('without a network a message is tried again after 30 s, 1, 2, 5 and 10 minu
 
   await plannedIn(delays[0]);
   assert.equal((await channelOf()).lastError.code, 'no-network');
+  golden('state-waiting', await readState());
 
   for (const [index, delay] of delays.slice(0, -1).entries()) {
     await advanceClock(seconds(delay) - 1000);
@@ -197,8 +100,8 @@ test('a server that asks to wait is waited for as long as it says', async () => 
   assert.equal(stub.count(), 1);
 
   stub.reply('default', {exit: 0, http: '200', body: '{"ok":true}'});
-  await advanceClock(1000);
-  await arrive(2);
+  // The plugin may have armed its wait after the first step; a small step looks again, and a late timer is caught up.
+  await advanceUntil('the second try', () => stub.count() >= 2, {upToMs: seconds(20), stepMs: 1000});
 });
 
 test('a server that asks for less than five seconds is still given five', async () => {
@@ -278,8 +181,7 @@ test('a message the server refuses is dropped and the next one is sent', async (
   await sleep(100);
   assert.equal(stub.count(), 1, 'the next message went within the gap');
 
-  await advanceClock(200);
-  await arrive(2);
+  await advanceUntil('the second message', () => stub.count() >= 2, {upToMs: 1000, stepMs: 200});
 
   assert.deepEqual(stub.all().map(textOf), ['too long', 'fine']);
 
@@ -318,8 +220,11 @@ test('a server error is tried again; a call that hangs is stopped and tried agai
 
   await tryAgain(2);
   // The call is stopped when its 25 s are over on the host's clock.
-  await advanceClock(seconds(25));
-  await waitUntil('the stopped call', () => channelOf(), (value) => value.lastError.code === 'timeout');
+  await advanceUntil(
+    'the stopped call',
+    async () => (await channelOf()).lastError.code === 'timeout',
+    {upToMs: seconds(30), stepMs: seconds(5)},
+  );
   await plannedIn(60);
 
   await tryAgain(3);
@@ -363,6 +268,43 @@ test('a full queue survives a restart and is sent as one summary after it', asyn
   assert.ok(!documents(second.data).includes('queue.json'));
 });
 
+test('a slow write of the queue does not land after a newer one', async () => {
+  const {data} = await start(seed());
+
+  await call('POST', '/test/store/stale', {step: 'start'});
+  await waitUntil(
+    'a write is held',
+    async () => (await call('GET', '/test/store/stale')).body.holding,
+    Boolean,
+  );
+  // The queue is empty now, and written again while the first write is not done.
+  await call('POST', '/test/store/stale', {step: 'second'});
+  await sleep(300);
+  await call('POST', '/test/store/stale', {step: 'release'});
+  await sleep(500);
+
+  assert.ok(!documents(data).includes('queue.json'), 'the old copy of the queue came after the new one');
+});
+
+test('several tasks that write the queue at once leave on the disk what is in memory', async () => {
+  const {data} = await start(seed());
+
+  await call('POST', '/test/store/race', {tasks: 6, rounds: 40});
+  await waitUntil(
+    'the tasks are done',
+    async () => (await call('GET', '/test/store/race')).body.pending,
+    (pending) => pending === 0,
+  );
+  // A write that is still on its way when the last task ends would land after what is read here.
+  await sleep(500);
+
+  const memory = (await call('GET', '/test/store/race')).body.waiting;
+  const disk = readDocument(data, 'queue.json').ntfy.map((item) => item.text).sort();
+
+  assert.equal(memory.length, 6);
+  assert.deepEqual(disk, memory);
+});
+
 test('a message waits at most a day, and a queue holds at most fifty messages', async () => {
   const old = message('a day and an hour old', -(25 * 3600));
   const fresh = message('fresh', -100);
@@ -376,13 +318,22 @@ test('a message waits at most a day, and a queue holds at most fifty messages', 
 
 test('a queue that is full loses its oldest message to a new one', async () => {
   const queued = Array.from({length: 50}, (_, index) => message(`message ${index + 1}`, -3000 + index));
-  const {data} = await start(seed({'queue.json': {telegram: queued}}), {uptime: 90, replies: {default: {exit: 4}}});
+  const {data} = await start(seed({'queue.json': {telegram: queued}}, ['telegram'], 'en', {restart: {on: true}}), {
+    replies: {default: {exit: 4}},
+  });
 
   await stub.waitFor(1);
+  await bus.send('daemon.started', {version: '0.9.0', device_rebooted: true, device_uptime_ms: 60_000});
+  await advanceUntil(
+    'a message was lost',
+    () => documents(data).includes('state.json') && readDocument(data, 'state.json').counters.lost === 1,
+    {upToMs: seconds(31), stepMs: seconds(5)},
+  );
 
-  assert.equal(readDocument(data, 'queue.json').telegram.length, 50);
-  await counted(data, (counters) => counters.lost === 1);
-  assert.equal(readDocument(data, 'queue.json').telegram.at(-1).kind, 'restarted');
+  const waiting = readDocument(data, 'queue.json').telegram;
+
+  assert.equal(waiting.length, 50);
+  assert.equal(waiting.at(-1).kind, 'events');
 });
 
 test('up to five messages go one by one, a second or more apart', async () => {
@@ -393,11 +344,9 @@ test('up to five messages go one by one, a second or more apart', async () => {
   await sleep(100);
   assert.equal(stub.count(), 1, 'the next message went within a second');
 
-  await advanceClock(200);
-  await stub.waitFor(2);
+  await advanceUntil('the second message', () => stub.count() >= 2, {upToMs: 1000, stepMs: 200});
   await waitUntil('the second is recorded as sent', () => channelOf(), (channel) => channel.waiting === 1);
-  await advanceClock(1200);
-  await stub.waitFor(3);
+  await advanceUntil('the third message', () => stub.count() >= 3, {upToMs: 2000, stepMs: 300});
 
   assert.deepEqual(stub.all().map(textOf), ['one', 'two', 'three']);
 });
@@ -441,12 +390,12 @@ test('turning a channel off and on does not give it the pause between two messag
 
   await saveChannel('telegram', {enabled: false});
   await saveChannel('telegram', {enabled: true});
+  await quiet();
   await advanceClock(500);
   await sleep(100);
   assert.equal(stub.count(), 1, 'the second message went within a second of the first');
 
-  await advanceClock(700);
-  await stub.waitFor(2);
+  await advanceUntil('the second message', () => stub.count() >= 2, {upToMs: 1000, stepMs: 200});
 });
 
 test('the page can discard what waits', async () => {
@@ -462,38 +411,6 @@ test('the page can discard what waits', async () => {
   assert.ok(!documents(data).includes('queue.json'));
 });
 
-/** Waits for a line of the log: the plugin says what it decided about the restart notice. */
-const logged = (text) => waitUntil(`the log says: ${text}`, async () => logOf(), (log) => log.includes(text));
-
-test('the device restarting is announced once, in the chosen language, to every channel that is on', async () => {
-  const first = await start(seed({}, ['telegram', 'ntfy'], 'ru'), {uptime: 125});
-  const sent = await stub.waitFor(2);
-
-  assert.deepEqual(sent.map((item) => item.url), [
-    `https://telegram.test/bot${TOKEN}/sendMessage`,
-    'https://ntfy.test/',
-  ]);
-  assert.equal(sent[0].body.text, 'Устройство test-device перезагрузилось 2 мин назад.');
-  assert.equal(sent[1].body.message, 'Устройство test-device перезагрузилось 2 мин назад.');
-  await logged('restart: announced to 2 channels');
-  await counted(first.data, (counters) => counters.sent === 2);
-  await restart(first);
-  await logged('restart: this boot was announced already');
-
-  assert.equal(stub.count(), 2, 'the same boot was announced twice');
-});
-
-test('a new boot of the device is announced, and the same boot is not, whatever the clock says', async () => {
-  const documentsToSeed = seed({'state.json': {bootId: 'boot-one', counters: {}}});
-
-  await start(documentsToSeed, {uptime: 125, boot: 'boot-one'});
-  await logged('restart: this boot was announced already');
-  assert.equal(stub.count(), 0);
-
-  await start(documentsToSeed, {uptime: 125, boot: 'boot-two'});
-  assert.equal((await stub.waitFor(1))[0].body.text, 'The device test-device restarted 2 min ago.');
-});
-
 test('a restart notice is worded when it is sent, so a late one tells how long ago it was', async () => {
   const queued = {kind: 'restarted', at: -60, up: 0};
 
@@ -506,75 +423,11 @@ test('a restart notice is worded when it is sent, so a late one tells how long a
   assert.match((await arrive(2))[1].body.text, /^The device test-device restarted 1\d min ago\.$/);
 });
 
-// The device's clock was wrong when these were queued and was set since: the fake clock cannot jump, so a message of
-// this boot is stamped far behind it, as one written in 1970 would be.
-const BOOT_ONE = {boot: 'boot-one', up: 60};
+test('a message of an earlier start of the plugin keeps the time it was written with', async () => {
+  const written = {kind: 'restarted', at: -7200, boot: 'run-earlier', up: 60};
 
-test('a message of this boot is read by the uptime, so a clock that was set does not make it a day old', async () => {
-  const written = {kind: 'restarted', at: -400000, ...BOOT_ONE};
-  const {data} = await start(seed({'queue.json': {telegram: [written]}, 'state.json': {bootId: 'boot-one'}}), {
-    uptime: 200,
-  });
-
-  assert.equal((await stub.waitFor(1))[0].body.text, 'The device test-device restarted 3 min ago.');
-  await counted(data, (counters) => counters.sent === 1);
-  assert.equal(readDocument(data, 'state.json').counters.expired, 0);
-});
-
-test('a message of an earlier boot keeps the time it was written with', async () => {
-  const written = {kind: 'restarted', at: -7200, boot: 'boot-zero', up: 60};
-
-  await start(seed({'queue.json': {telegram: [written]}, 'state.json': {bootId: 'boot-one'}}), {uptime: 200});
+  await start(seed({'queue.json': {telegram: [written]}}));
   assert.equal((await stub.waitFor(1))[0].body.text, 'The device test-device restarted 2 h ago.');
-});
-
-test('an earlier boot and this one wait side by side, each by its own clock', async () => {
-  const earlier = {kind: 'restarted', at: -7200, boot: 'boot-zero', up: 60};
-  const current = {kind: 'restarted', at: -400000, ...BOOT_ONE};
-  const {data} = await start(
-    seed({'queue.json': {telegram: [earlier, current]}, 'state.json': {bootId: 'boot-one'}}),
-    {uptime: 200},
-  );
-
-  await stub.waitFor(1);
-  await advanceClock(1200);
-  await arrive(2, 2);
-
-  assert.deepEqual(stub.all().map((item) => item.body.text), [
-    'The device test-device restarted 2 h ago.',
-    'The device test-device restarted 3 min ago.',
-  ]);
-  await counted(data, (counters) => counters.sent === 2);
-});
-
-test('the page is told how long a message of this boot has waited by the uptime', async () => {
-  const written = {text: 'waiting', at: -400000, ...BOOT_ONE};
-
-  await start(seed({'queue.json': {telegram: [written]}, 'state.json': {bootId: 'boot-one'}}), {
-    uptime: 200,
-    replies: {default: {exit: 4}},
-  });
-  await stub.waitFor(1);
-
-  const {now} = await readState();
-  const channel = await channelOf();
-
-  assert.ok(now - channel.oldest >= 140 && now - channel.oldest <= 145, `the oldest waited ${now - channel.oldest} s`);
-  assert.ok(now - channel.lastError.at <= 5, 'the last problem is of this moment');
-});
-
-test('the restart is not announced when the device has been up a while', async () => {
-  await start(seed({}), {uptime: 601});
-  await logged('restart: not announced, the device has been up a while');
-
-  assert.equal(stub.count(), 0);
-});
-
-test('the restart is not announced when its switch is off', async () => {
-  await start({...seed({}), 'settings.json': {...seed({})['settings.json'], restartNotice: false}}, {uptime: 30});
-  await logged('restart: not announced, the switch is off');
-
-  assert.equal(stub.count(), 0);
 });
 
 test('after a success the retry ladder starts again at 30 s', async () => {
@@ -625,7 +478,15 @@ test('a step that goes wrong in the plugin does not end the sending', async () =
 
   await sleep(100);
   await saveChannel('telegram', {enabled: false, removeSecrets: ['token']});
-  await advanceClock(seconds(25));
+
+  let answered = false;
+
+  test.then(() => {
+    answered = true;
+  }, () => {
+    answered = true;
+  });
+  await advanceUntil('the test is answered', () => answered, {upToMs: seconds(30), stepMs: seconds(5)});
   assert.deepEqual((await test).body, {ok: false, code: 'not-configured'});
 
   // The channel is set up again and the waiting message goes.
@@ -722,4 +583,158 @@ test('the answer to a test that was pressed before the settings were saved reach
 
   assert.equal(channel.stopped, undefined);
   assert.equal(channel.lastError, undefined);
+});
+
+const NTFY_SECRETS = {topic: 'secret-topic-name'};
+
+test('removing the settings of a channel takes all of it away, and leaves the other channel as it was', async () => {
+  const {data, host} = await start(
+    seed({'queue.json': {telegram: [message('one'), message('two')], ntfy: [message('other')]}}, ['telegram', 'ntfy']),
+    {replies: {default: {exit: 4}}},
+  );
+
+  await stub.waitFor(2);
+  await waitUntil(
+    'both channels have failed and wait',
+    async () => [await channelOf('telegram'), await channelOf('ntfy')],
+    ([telegram, ntfy]) => telegram.lastError !== undefined && ntfy.lastError !== undefined,
+  );
+
+  const ntfyBefore = await channelOf('ntfy');
+  const answer = await call('POST', '/channel/reset', {id: 'telegram'});
+
+  assert.equal(answer.status, 200);
+  assert.deepEqual(answer.body, {
+    enabled: false,
+    configured: false,
+    secrets: {token: false},
+    waiting: 0,
+    api: 'https://api.telegram.org',
+    chat: '',
+    proxy: '',
+  });
+  assert.deepEqual(await channelOf('ntfy'), ntfyBefore);
+
+  // The documents on the device: nothing of the channel is left, and the other channel is as it was.
+  const settings = readDocument(data, 'settings.json').channels;
+
+  assert.deepEqual(settings.telegram, {enabled: false, api: 'https://api.telegram.org', chat: '', proxy: ''});
+  assert.deepEqual(settings.ntfy, channelSettings.ntfy);
+  assert.deepEqual(readDocument(data, 'secrets.json'), {ntfy: NTFY_SECRETS});
+  assert.deepEqual(Object.keys(readDocument(data, 'queue.json')), ['ntfy']);
+  assert.equal(readDocument(data, 'queue.json').ntfy.length, 1);
+
+  const written = readDocument(data, 'state.json').channels;
+
+  assert.deepEqual(written.telegram, {});
+  assert.equal(written.ntfy.lastError.code, 'no-network');
+  assert.ok(!(await readState()).channels.telegram.nextTryAt);
+
+  // It is the same after a restart.
+  await restart({data, host});
+  assert.equal((await channelOf('telegram')).configured, false);
+  assert.equal((await channelOf('telegram')).waiting, 0);
+  assert.equal((await channelOf('ntfy')).waiting, 1);
+});
+
+test('removing the settings of a stopped channel lifts its stop and its pause', async () => {
+  await start(seed({'queue.json': {telegram: [message('one')]}}), {
+    replies: {default: {exit: 8, http: '401', body: '{"ok":false}'}},
+  });
+  await waitUntil('the channel stopped', () => channelOf(), (channel) => channel.stopped === 'bad-token');
+
+  const answer = await call('POST', '/channel/reset', {id: 'telegram'});
+
+  assert.equal(answer.body.stopped, undefined);
+  assert.equal(answer.body.lastError, undefined);
+
+  // A channel that is set up again and has a message waits for nothing from the old life.
+  stub.reply('default', {exit: 0, http: '200', body: '{"ok":true}'});
+  await saveChannel('telegram', {enabled: true, chat: '4242', secrets: {token: TOKEN}});
+  assert.equal((await channelOf()).stopped, undefined);
+});
+
+for (
+  const [name, held] of [
+    ['arrives', {exit: 0, http: '200', body: '{"ok":true}'}],
+    ['fails', {exit: 4}],
+  ]
+) {
+  test(`a message that is on its way when the settings are removed ${name} without a trace`, async () => {
+    const {data} = await start(seed({'queue.json': {telegram: [message('on its way'), message('second')]}}), {
+      replies: {1: {...held, held: true}},
+    });
+
+    await stub.waitFor(1);
+
+    const answer = await call('POST', '/channel/reset', {id: 'telegram'});
+
+    assert.equal(answer.body.waiting, 0);
+    stub.release();
+
+    // The answer is given time to arrive before the clock moves, or the fake clock ends the call as a timeout.
+    await quiet();
+    await advanceClock(seconds(3600));
+    await quiet();
+
+    // It did not come back into the queue, it wrote no success or problem, and nothing else was sent.
+    const channel = await channelOf();
+
+    assert.equal(channel.waiting, 0);
+    assert.equal(channel.lastOk, undefined);
+    assert.equal(channel.lastError, undefined);
+    assert.equal(channel.stopped, undefined);
+    assert.equal(stub.count(), 1);
+    assert.ok(!documents(data).includes('queue.json'));
+    assert.deepEqual(readDocument(data, 'state.json').channels.telegram, {});
+    assert.equal(readDocument(data, 'state.json').counters.sent, 0);
+    assert.equal(readDocument(data, 'state.json').counters.failed, 0);
+  });
+}
+
+test('a removal that cannot be written changes nothing, and says so', async () => {
+  const {data} = await start(seed({'queue.json': {telegram: [message('wait for me')]}}), {
+    replies: {default: {exit: 4}},
+  });
+
+  await stub.waitFor(1);
+
+  const before = await channelOf();
+  const settings = readDocument(data, 'settings.json');
+
+  // The folder takes no new file: the documents are written by replacing them.
+  chmodSync(data, 0o555);
+
+  const answer = await call('POST', '/channel/reset', {id: 'telegram'});
+
+  chmodSync(data, 0o755);
+
+  assert.equal(answer.status, 500);
+  assert.deepEqual(await channelOf(), before);
+  assert.deepEqual(readDocument(data, 'settings.json'), settings);
+  assert.deepEqual(readDocument(data, 'secrets.json'), {telegram: {token: TOKEN}});
+  assert.equal(readDocument(data, 'queue.json').telegram.length, 1);
+});
+
+test('removing the settings of a channel that does not exist is refused', async () => {
+  await start(seed({}));
+  assert.equal((await call('POST', '/channel/reset', {id: 'sms'})).status, 404);
+});
+
+test('the answer to a test that was pressed before the settings were removed reaches the page and writes nothing', async () => {
+  const {data} = await start(seed({}), {replies: {1: {exit: 8, http: '401', body: '{"ok":false}', held: true}}});
+
+  const pressed = call('POST', '/channel/test', {id: 'telegram'});
+
+  await stub.waitFor(1);
+  await call('POST', '/channel/reset', {id: 'telegram'});
+  stub.release();
+
+  assert.deepEqual((await pressed).body, {ok: false, code: 'bad-token', http: 401});
+
+  const channel = await channelOf();
+
+  assert.equal(channel.stopped, undefined);
+  assert.equal(channel.lastError, undefined);
+  assert.deepEqual(readDocument(data, 'state.json').channels.telegram, {});
 });

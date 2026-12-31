@@ -30,9 +30,59 @@ export interface ChannelState {
   lastError: LastError | null;
 }
 
+/** What a person can ask to be told about, in the order of the page. */
+export const KIND_IDS = [
+  'restart',
+  'connection',
+  'extenders',
+  'storage',
+  'plugin-failed',
+  'mndw-updated',
+  'notices',
+  'clients',
+] as const;
+
+export type KindId = typeof KIND_IDS[number];
+
+export type NoticeLevel = 'all' | 'warning' | 'error';
+
+export const NOTICE_LEVELS: readonly NoticeLevel[] = ['all', 'warning', 'error'];
+
+export interface Kinds {
+  restart: {on: boolean};
+  connection: {on: boolean};
+  extenders: {on: boolean};
+  storage: {on: boolean};
+  'plugin-failed': {on: boolean};
+  'mndw-updated': {on: boolean};
+  notices: {on: boolean; level: NoticeLevel};
+  /** `random`: also the clients whose address is a random one. */
+  clients: {on: boolean; random: boolean};
+}
+
+/** A plugin that has written a message, with the switch for its messages. */
+export interface NoticePlugin {
+  id: string;
+  label: string;
+  on: boolean;
+}
+
+/** The change a switch makes: only what is named changes. */
+export interface KindsChange {
+  restart?: {on: boolean};
+  connection?: {on: boolean};
+  extenders?: {on: boolean};
+  storage?: {on: boolean};
+  'plugin-failed'?: {on: boolean};
+  'mndw-updated'?: {on: boolean};
+  notices?: {on?: boolean; level?: NoticeLevel; plugins?: Record<string, boolean>};
+  clients?: {on?: boolean; random?: boolean};
+}
+
 export interface Snapshot {
   language: Language;
-  restartNotice: boolean;
+  kinds: Kinds;
+  noticePlugins: NoticePlugin[];
   /** Which wget the device has, or `none`. */
   wget: string;
   /** The device's clock, in Unix seconds, when the snapshot was made. */
@@ -42,6 +92,8 @@ export interface Snapshot {
 
 export interface Diagnostics {
   wget: string;
+  /** How the reading of the event bus stands: `ok`, `starting`, `no-service`, `not-permitted`, `closed`, or a refusal. */
+  bus: string;
   counters: Record<string, number | null>;
 }
 

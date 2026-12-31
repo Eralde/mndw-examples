@@ -96,6 +96,14 @@ function M.language(value)
   return nil
 end
 
+function M.notice_level(value)
+  if value == "all" or value == "warning" or value == "error" then
+    return value
+  end
+
+  return nil
+end
+
 function M.telegram_token(value)
   if plain(value) and #value <= 128 and value:find("^%d+:[%w_%-]+$") then
     return value

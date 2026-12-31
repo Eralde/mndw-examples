@@ -2,6 +2,8 @@
 -- does the sending (sender.lua); notify.sh is the only thing that touches the network.
 local mndw = require("mndw")
 local channels = require("channels")
+local kinds = require("kinds")
+local listener = require("listener")
 local rules = require("rules")
 local sender = require("sender")
 local store = require("store")
@@ -86,10 +88,43 @@ local function channel_view(kind)
   return view
 end
 
+-- What the person asked to be told about, and the plugins that wrote a message (each with its own switch).
+local function kinds_view()
+  local view = {}
+
+  for _, id in ipairs(kinds.ORDER) do
+    view[id] = {on = store.settings.kinds[id].on}
+  end
+
+  view.notices.level = store.settings.kinds.notices.level
+  view.clients.random = store.settings.kinds.clients.random
+
+  return view
+end
+
+local function plugins_view()
+  local list = {}
+
+  for id, plugin in pairs(store.state.noticePlugins) do
+    list[#list + 1] = {id = id, label = plugin.label, on = store.settings.kinds.notices.plugins[id] ~= false}
+  end
+
+  table.sort(list, function(left, right)
+    if left.label ~= right.label then
+      return left.label < right.label
+    end
+
+    return left.id < right.id
+  end)
+
+  return json.array(list)
+end
+
 local function state_view()
   local view = {
     language = store.settings.language,
-    restartNotice = store.settings.restartNotice,
+    kinds = kinds_view(),
+    noticePlugins = plugins_view(),
     wget = sender.wget(),
     now = math.floor(mndw.time()),
     channels = {},
@@ -250,6 +285,65 @@ local function save_channel(body)
   return reply(200, channel_view(kind))
 end
 
+-- The changes to the kinds of events, checked before any of them is made, so a request with one wrong part changes
+-- nothing. `patch` is {<kind> = {on, level, random, plugins = {<plugin> = on}}}; what it leaves out stays.
+local function check_kinds(patch)
+  if type(patch) ~= "table" then
+    return false
+  end
+
+  for id, change in pairs(patch) do
+    if type(id) ~= "string" or not kinds.is_kind(id) or type(change) ~= "table" then
+      return false
+    elseif change.on ~= nil and type(change.on) ~= "boolean" then
+      return false
+    elseif change.level ~= nil and (id ~= "notices" or not rules.notice_level(change.level)) then
+      return false
+    elseif change.random ~= nil and (id ~= "clients" or type(change.random) ~= "boolean") then
+      return false
+    elseif change.plugins ~= nil then
+      if id ~= "notices" or type(change.plugins) ~= "table" then
+        return false
+      end
+
+      for plugin, on in pairs(change.plugins) do
+        if store.state.noticePlugins[plugin] == nil or type(on) ~= "boolean" then
+          return false
+        end
+      end
+    end
+  end
+
+  return true
+end
+
+local function apply_kinds(patch)
+  for id, change in pairs(patch) do
+    local setting = store.settings.kinds[id]
+
+    if change.on ~= nil then
+      setting.on = change.on
+    end
+
+    if change.level ~= nil then
+      setting.level = change.level
+    end
+
+    if change.random ~= nil then
+      setting.random = change.random
+    end
+
+    for plugin, on in pairs(change.plugins or {}) do
+      -- Only a plugin that was switched off is kept: the others are on.
+      if on then
+        setting.plugins[plugin] = nil
+      else
+        setting.plugins[plugin] = false
+      end
+    end
+  end
+end
+
 local function save_general(body)
   local language = body.language == nil and store.settings.language or rules.language(body.language)
 
@@ -257,14 +351,14 @@ local function save_general(body)
     return invalid("invalid-language", "language")
   end
 
-  if body.restartNotice ~= nil and type(body.restartNotice) ~= "boolean" then
-    return invalid("invalid-restartNotice", "restartNotice")
+  if body.kinds ~= nil and not check_kinds(body.kinds) then
+    return invalid("invalid-kinds", "kinds")
   end
 
   store.settings.language = language
 
-  if body.restartNotice ~= nil then
-    store.settings.restartNotice = body.restartNotice
+  if body.kinds ~= nil then
+    apply_kinds(body.kinds)
   end
 
   store.save_settings()
@@ -333,6 +427,45 @@ mndw.http("GET", "/state", function()
   return reply(200, state_view())
 end)
 
+-- The routes that write settings or secrets take turns: every write of a document lets another request run, and two
+-- of them could undo each other. A turn is held for at most `TURN_LIMIT` seconds (a write takes milliseconds). A
+-- request that has no turn within that time answers 503 "busy". A turn that was never given back (the request that
+-- held it failed, and a waiting call cannot run inside pcall to catch that) is taken over when its time is out, so a
+-- failure delays the next request by at most `TURN_LIMIT` seconds and never blocks it. The limit is far below the 30 s
+-- after which the host answers 504 to a request, so a request that waits still gets its answer in time.
+local TURN_LIMIT = 5
+local turn = nil
+local turn_over = mndw.event()
+
+local function in_turn(handle)
+  return function(body)
+    local came = mndw.now()
+
+    while turn ~= nil and mndw.now() - turn.since < TURN_LIMIT and mndw.now() - came < TURN_LIMIT do
+      turn_over:wait(math.max(0.1, math.min(TURN_LIMIT - (mndw.now() - turn.since), TURN_LIMIT - (mndw.now() - came))))
+    end
+
+    if turn ~= nil and mndw.now() - turn.since < TURN_LIMIT then
+      return reply(503, {error = "busy"})
+    end
+
+    local mine = {since = mndw.now()}
+
+    turn = mine
+
+    local answer = handle(body)
+
+    if turn == mine then
+      turn = nil
+    end
+
+    while turn_over:notify() do
+    end
+
+    return answer
+  end
+end
+
 -- A POST route: the body is read as a JSON object and the handler runs once the documents are loaded.
 local function post(path, handle)
   mndw.http("POST", path, function(request)
@@ -350,8 +483,8 @@ local function post(path, handle)
   end)
 end
 
-post("/settings", save_general)
-post("/channel/save", save_channel)
+post("/settings", in_turn(save_general))
+post("/channel/save", in_turn(save_channel))
 
 post("/channel/test", function(body)
   local kind = body.id
@@ -371,6 +504,24 @@ post("/channel/test", function(body)
   return reply(200, answer)
 end)
 
+-- Takes everything of a channel away: the settings, the secrets, the waiting messages, what the sender remembers and
+-- what the page shows of the last success and problem. One request, and all of it or none.
+post("/channel/reset", in_turn(function(body)
+  local kind = body.id
+
+  if type(kind) ~= "string" or channels.kinds[kind] == nil then
+    return reply(404, {error = "unknown-channel"})
+  end
+
+  local restore = sender.forget(kind)
+
+  if not store.reset_channel(kind, restore) then
+    return reply(500, {error = "internal"})
+  end
+
+  return reply(200, channel_view(kind))
+end))
+
 post("/channel/clear", function(body)
   local kind = body.id
 
@@ -379,7 +530,8 @@ post("/channel/clear", function(body)
   end
 
   store.queue[kind] = {}
-  store.save_queue()
+  store.mark("queue")
+  store.flush()
 
   return reply(200, channel_view(kind))
 end)
@@ -391,7 +543,7 @@ mndw.http("GET", "/diagnostics", function()
     return reply(503, {error = "starting"})
   end
 
-  return reply(200, {wget = sender.wget(), counters = counters()})
+  return reply(200, {wget = sender.wget(), bus = listener.status(), counters = counters()})
 end)
 
 mndw.on_diagnostics(function()
@@ -409,5 +561,10 @@ mndw.spawn(function()
   while ready_event:notify() do
   end
 
+  -- Stamps are read by the seconds since this start of the plugin, which a change of the clock cannot move. A message
+  -- that waited over a restart of the plugin is read by the wall time it was written with. This comes before the first
+  -- event is read, or its stamp would have no start to count from.
+  timebase.start(string.format("run-%.3f", mndw.time()), 0, mndw.now())
+  mndw.spawn(listener.run, {scope = "plugin"})
   sender.run()
 end, {scope = "plugin"})

@@ -13,7 +13,7 @@
 # 0 sent, 4 network, 5 certificate, 8 the server answered with an error. 90: no temporary directory. 91: no wget
 # that can do HTTPS.
 #
-# `notify.sh facts` prints `uptime=`, `boot=` (the id of this boot), `hostname=` and `wget=`, one per line.
+# `notify.sh facts` prints `hostname=` and `wget=`, one per line.
 #
 # NOTIFY_ROOT and NOTIFY_TMP move the Entware root and the temporary directory; only the tests set them.
 root=${NOTIFY_ROOT:-/opt}
@@ -43,11 +43,8 @@ for old in "$tmp"/notifier.*; do
 done
 
 if [ "$1" = facts ]; then
-  read -r uptime _ </proc/uptime
   read -r hostname </proc/sys/kernel/hostname
-  boot=
-  read -r boot 2>/dev/null </proc/sys/kernel/random/boot_id
-  printf 'uptime=%s\nboot=%s\nhostname=%s\nwget=%s\n' "$uptime" "$boot" "$hostname" "$wget_name"
+  printf 'hostname=%s\nwget=%s\n' "$hostname" "$wget_name"
   exit 0
 fi
 

@@ -55,4 +55,13 @@ function M.wall_of(stamp, wall, mono)
   return math.floor(wall - M.age(stamp, wall, mono))
 end
 
+-- The first second of 2026. A device whose clock has not been set yet stamps its events with 1970 (or the year of the
+-- firmware); such a stamp is no time once the clock is set. While the clock is unset too, stamps and clock still agree.
+M.MIN_TIME = 1767225600
+
+-- Whether `seconds`, the time of an event, is a stamp of an unset clock that is read when the clock is set.
+function M.unset(seconds, wall)
+  return wall >= M.MIN_TIME and seconds < M.MIN_TIME
+end
+
 return M

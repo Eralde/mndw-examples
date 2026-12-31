@@ -23,7 +23,7 @@ test('a new device starts with every channel off and empty', async () => {
   const state = await readState();
 
   assert.equal(state.language, 'en');
-  assert.equal(state.restartNotice, true);
+  assert.equal(state.restartNotice, undefined);
   assert.deepEqual(Object.keys(state.channels).sort(), ['ntfy', 'telegram', 'webhook']);
 
   for (const channel of Object.values(state.channels)) {
@@ -286,15 +286,76 @@ test('a chat search that meets another program reading the bot says so, and not 
   assert.deepEqual((await call('POST', '/telegram/chats', {})).body, {ok: false, code: 'bot-busy', http: 409});
 });
 
-test('the general settings take a language and the restart switch, and nothing else', async () => {
-  const answer = await call('POST', '/settings', {language: 'ru', restartNotice: false});
+test('the general settings take a language, and nothing else', async () => {
+  const answer = await call('POST', '/settings', {language: 'ru'});
 
   assert.equal(answer.status, 200);
   assert.equal(answer.body.language, 'ru');
-  assert.equal(answer.body.restartNotice, false);
   assert.equal((await call('POST', '/settings', {language: 'de'})).status, 422);
-  assert.equal((await call('POST', '/settings', {restartNotice: 'yes'})).status, 422);
-  await call('POST', '/settings', {language: 'en', restartNotice: true});
+  await call('POST', '/settings', {language: 'en'});
+});
+
+const KINDS = [
+  'restart',
+  'connection',
+  'extenders',
+  'storage',
+  'plugin-failed',
+  'mndw-updated',
+  'notices',
+  'clients',
+];
+
+test('a new device is told nothing: every kind is off, also the restart and the messages of plugins', async () => {
+  const state = await readState();
+
+  assert.deepEqual(Object.keys(state.kinds).sort(), [...KINDS].sort());
+
+  for (const id of KINDS) {
+    assert.equal(state.kinds[id].on, false, id);
+  }
+
+  assert.equal(state.kinds.notices.level, 'warning');
+  assert.equal(state.kinds.clients.random, false);
+  assert.deepEqual(state.noticePlugins, []);
+});
+
+test('a switch of a kind changes that kind only, and a wrong request changes nothing', async () => {
+  const on = await call('POST', '/settings', {kinds: {extenders: {on: true}, notices: {level: 'error'}}});
+
+  assert.equal(on.status, 200);
+  assert.equal(on.body.kinds.extenders.on, true);
+  assert.equal(on.body.kinds.notices.level, 'error');
+  assert.equal(on.body.kinds.storage.on, false);
+
+  await call('POST', '/settings', {kinds: {clients: {on: true, random: true}}});
+  assert.deepEqual((await readState()).kinds.clients, {on: true, random: true});
+
+  for (
+    const wrong of [
+      {restart: {on: true}, nonsense: {on: true}},
+      {internet: {on: true}},
+      {storage: {on: 'yes'}},
+      {notices: {level: 'loud'}},
+      {storage: {level: 'all'}},
+      {restart: {random: true}},
+      {notices: {plugins: {'not-seen-yet': false}}},
+      'everything',
+    ]
+  ) {
+    const refusal = await call('POST', '/settings', {kinds: wrong});
+
+    assert.equal(refusal.status, 422, JSON.stringify(wrong));
+    assert.deepEqual(refusal.body, {error: 'invalid', code: 'invalid-kinds', field: 'kinds'});
+  }
+
+  const state = await readState();
+
+  assert.equal(state.kinds.storage.on, false, 'a request with one wrong part must change nothing');
+  assert.equal(state.kinds.restart.on, false);
+  await call('POST', '/settings', {
+    kinds: {extenders: {on: false}, notices: {level: 'warning'}, clients: {on: false, random: false}},
+  });
 });
 
 const secretsOf = async (id) => (await readState()).channels[id].secrets;
@@ -387,4 +448,24 @@ test('a channel is not turned on without what it sends with, however it is asked
 
   assert.equal((await readState()).channels.webhook.enabled, false);
   await saveChannel('webhook', {...WEBHOOK, enabled: true});
+});
+
+test('the first save of a channel that was not set up, with no switch in it, leaves it off, and it can send a test message', async () => {
+  await saveChannel('webhook', {enabled: false, removeSecrets: ['url']});
+  assert.equal((await readState()).channels.webhook.configured, false);
+
+  const {enabled: _on, ...settings} = WEBHOOK;
+  const saved = await saveChannel('webhook', settings);
+
+  assert.equal(saved.configured, true);
+  assert.equal(saved.enabled, false);
+  assert.equal((await readState()).channels.webhook.enabled, false);
+
+  stub.reply('default', {exit: 0, http: '200', body: '{"ok":true}'});
+
+  const before = stub.count();
+
+  assert.deepEqual(await call('POST', '/channel/test', {id: 'webhook'}), {status: 200, body: {ok: true}});
+  assert.equal(stub.count(), before + 1);
+  await saveChannel('webhook', {enabled: true});
 });

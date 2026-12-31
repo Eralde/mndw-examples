@@ -1,13 +1,17 @@
 {
+  "bus": "ok",
   "counters": {
     "dropped": 0,
+    "events": 0,
     "expired": 0,
     "failed": 0,
     "lost": 0,
+    "repeats": 0,
     "rssKb": 0,
     "sent": 0,
     "summaries": 0,
     "tests": 0,
+    "unknown": 0,
     "uptimeSeconds": 0,
     "waiting_ntfy": 0,
     "waiting_telegram": 0,

@@ -41,8 +41,36 @@
       "waiting": 0
     }
   },
+  "kinds": {
+    "clients": {
+      "on": false,
+      "random": false
+    },
+    "connection": {
+      "on": false
+    },
+    "extenders": {
+      "on": false
+    },
+    "mndw-updated": {
+      "on": false
+    },
+    "notices": {
+      "level": "warning",
+      "on": false
+    },
+    "plugin-failed": {
+      "on": false
+    },
+    "restart": {
+      "on": false
+    },
+    "storage": {
+      "on": false
+    }
+  },
   "language": "en",
+  "noticePlugins": [],
   "now": 0,
-  "restartNotice": true,
   "wget": "wget-ssl"
 }

@@ -10,5 +10,5 @@ test('the rules, the queue limits, the reading of answers and the message texts 
 
   assert.equal(answer.status, 200);
   assert.deepEqual(answer.body.failures, []);
-  assert.ok(answer.body.passed > 80, `only ${answer.body.passed} checks ran`);
+  assert.ok(answer.body.passed > 250, `only ${answer.body.passed} checks ran`);
 });

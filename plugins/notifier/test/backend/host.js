@@ -126,11 +126,18 @@ export const startHost = async (data) => {
       // The host ends when its standard input does.
       child.stdin.end();
 
-      const timer = setTimeout(() => child.kill('SIGKILL'), 5000);
+      let killed = false;
+      const timer = setTimeout(() => {
+        killed = true;
+        child.kill('SIGKILL');
+      }, 5000);
 
       await exited;
       clearTimeout(timer);
       rmSync(runtime, {recursive: true, force: true});
+
+      // `killed` says that the host did not stop by itself.
+      return {killed};
     },
   };
 };

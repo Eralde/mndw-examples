@@ -398,11 +398,11 @@ describe('how a send ends', () => {
     }
   });
 
-  test('the facts: seconds since the start, the id of the boot, the name of the device and which wget there is', async () => {
+  test('the facts are the name of the device and which wget there is, and nothing the device would be asked for its state', async () => {
     const facts = await run({}, ['facts']);
 
     assert.equal(facts.code, 0);
-    assert.match(facts.stdout, /^uptime=\d+(\.\d+)?\nboot=[0-9a-f-]+\nhostname=\S+\nwget=wget-ssl\n$/);
+    assert.match(facts.stdout, /^hostname=\S+\nwget=wget-ssl\n$/);
     assert.match((await run({NOTIFY_ROOT: path.join(work, 'empty')}, ['facts'])).stdout, /\nwget=none\n$/);
   });
 });

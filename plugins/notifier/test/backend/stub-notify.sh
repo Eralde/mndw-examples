@@ -14,7 +14,7 @@ if [ "$1" = facts ]; then
   if [ -f "$dir/facts" ]; then
     cat "$dir/facts"
   else
-    printf 'uptime=100000\nboot=boot-one\nhostname=test-device\nwget=wget-ssl\n'
+    printf 'hostname=test-device\nwget=wget-ssl\n'
   fi
 
   exit 0

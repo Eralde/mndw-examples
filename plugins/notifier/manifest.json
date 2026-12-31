@@ -1,19 +1,20 @@
 {
   "manifestVersion": 1,
   "name": "notifier",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "type": "page",
   "label": "Notifier",
   "description": "Send messages from the device to Telegram, ntfy or a webhook.",
   "route": "/notifier",
   "entry": "index.js",
+  "icon": "assets/icon.svg",
   "i18n": {"defaultLocale": "en", "locales": {"en": "i18n/en.json", "ru": "i18n/ru.json"}},
-  "capabilities": ["exec:./notify.sh"],
+  "capabilities": ["exec:./notify.sh", "events:wan,mws,storage,plugin,daemon,net"],
   "backend": {
     "kind": "service",
     "protocolVersion": 1,
     "runtime": "embedded-lua",
-    "hostServices": {"process": 1, "storage": 1},
+    "hostServices": {"process": 1, "storage": 1, "events": 1},
     "command": "backend/main.lua",
     "routes": [
       {"id": "state", "transport": "http", "method": "GET", "path": "state", "access": "session"},
@@ -21,6 +22,7 @@
       {"id": "settings", "transport": "http", "method": "POST", "path": "settings", "access": "session", "maxBodyBytes": 1024},
       {"id": "channel-save", "transport": "http", "method": "POST", "path": "channel/save", "access": "session", "maxBodyBytes": 4096},
       {"id": "channel-test", "transport": "http", "method": "POST", "path": "channel/test", "access": "session", "maxBodyBytes": 1024},
+      {"id": "channel-reset", "transport": "http", "method": "POST", "path": "channel/reset", "access": "session", "maxBodyBytes": 1024},
       {"id": "channel-clear", "transport": "http", "method": "POST", "path": "channel/clear", "access": "session", "maxBodyBytes": 1024},
       {"id": "telegram-chats", "transport": "http", "method": "POST", "path": "telegram/chats", "access": "session", "maxBodyBytes": 4096}
     ]

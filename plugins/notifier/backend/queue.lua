@@ -1,5 +1,7 @@
 -- The waiting messages of one channel and the limits on sending them. Pure data: nothing here waits or touches the
 -- disk, so the sender decides when to save.
+local timebase = require("timebase")
+
 local M = {}
 
 M.MAX_ITEMS = 50
@@ -35,8 +37,19 @@ end
 
 M.cut = cut
 
+-- Each channel has lines of its own: a line taken out of the queue of one channel stays in the queues of the others.
+local function copied(lines)
+  local result = {}
+
+  for index, line in ipairs(lines) do
+    result[index] = line
+  end
+
+  return result
+end
+
 -- Adds a message at the end. A full queue loses its oldest message; the number lost is returned. A message is either
--- a text, or a kind that is worded when it is sent (`restarted`). `at`, `boot` and `up` say when it was queued (see
+-- a text, or a kind that is worded when it is sent: `restarted` (version 0.1) or `events`, the lines of some events. `at`, `boot` and `up` say when it was queued (see
 -- timebase.lua); `up` is also, for a restart notice, how long the device had been up then.
 function M.push(items, item)
   local lost = 0
@@ -45,6 +58,7 @@ function M.push(items, item)
     text = item.text ~= nil and cut(item.text, M.TEXT_MAX) or nil,
     at = item.at,
     kind = item.kind,
+    lines = item.lines and copied(item.lines) or nil,
     boot = item.boot,
     up = item.up,
   }
@@ -76,6 +90,111 @@ function M.expire(items, age_of)
   end
 
   return expired
+end
+
+-- What each return ends.
+local ENDS = {["wan.connected"] = "wan.disconnected"}
+
+M.RETURNS = ENDS
+
+-- The nearest loss that `back` ends, looking back from the place `before` in item `last`: the item and the place of
+-- its line in it. With no `before` the whole of the last item is looked at.
+local function find_loss(items, last, back, before)
+  for index = last, 1, -1 do
+    local lines = items[index].lines or {}
+
+    for at = (index == last and before ~= nil) and before - 1 or #lines, 1, -1 do
+      local line = lines[at]
+
+      if line.subject == back.subject and line.variant == ENDS[back.variant] then
+        return index, at
+      end
+    end
+  end
+
+  return nil
+end
+
+-- How long a break was: what the device measured, else the difference of the times of the two events. A difference
+-- that is negative or more than a day comes from a clock that was set in between, and is no length.
+local function length_of(loss, back, wall)
+  local length = back.values and back.values.length
+
+  if length == nil and loss.ts ~= nil and back.ts ~= nil and not timebase.unset(loss.ts, wall)
+    and not timebase.unset(back.ts, wall) then
+    length = back.ts - loss.ts
+  end
+
+  if length == nil or length < 0 or length > M.MAX_AGE then
+    return nil
+  end
+
+  return length
+end
+
+-- A loss that still waits when its return waits too is not told: the return says how long it was. A loss that was
+-- sent has left the queue, so both are told. Called when the channel is about to send, when nothing of it is on its
+-- way. Returns whether something changed.
+function M.join_breaks(items, wall)
+  local changed = false
+  local index = 1
+
+  while index <= #items do
+    local item = items[index]
+    local at = 1
+
+    while item.lines ~= nil and at <= #item.lines do
+      local back = item.lines[at]
+      local from, loss_at
+
+      if ENDS[back.variant] ~= nil and not back.joined then
+        from, loss_at = find_loss(items, index, back, at)
+      end
+
+      if from ~= nil then
+        local loss = table.remove(items[from].lines, loss_at)
+        local joined = {}
+
+        for name, value in pairs(back) do
+          joined[name] = value
+        end
+
+        joined.joined = true
+
+        local length = length_of(loss, back, wall)
+
+        joined.values = {interface = back.values.interface, address = back.values.address, length = length}
+
+        if from == index then
+          at = at - 1
+        elseif #items[from].lines == 0 then
+          table.remove(items, from)
+          index = index - 1
+        end
+
+        item.lines[at] = joined
+        changed = true
+      end
+
+      at = at + 1
+    end
+
+    index = index + 1
+  end
+
+  return changed
+end
+
+-- Whether a loss in this queue is ended by a return that is still in a bundle that has not closed: the channel waits
+-- for that bundle, or it would tell the loss a moment before the return takes it back.
+function M.holds(items, open)
+  for _, back in ipairs(open) do
+    if ENDS[back.variant] ~= nil and find_loss(items, #items, back) ~= nil then
+      return true
+    end
+  end
+
+  return false
 end
 
 function M.summarizes(items)

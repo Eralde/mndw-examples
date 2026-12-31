@@ -18,11 +18,17 @@ export interface Backend {
   state: Body;
   diagnostics: Body;
   /** Answers of the routes; null means the route works as the backend would. */
-  save: Response | null;
+  save: Response | ((body: Body) => Response | null) | null;
   test: Response | null;
   chats: Response | null;
   general: Response | null;
+  /** The answer to the next save of the general settings only; the ones after it work as the backend would. */
+  generalOnce: Response | null;
   discard: Response | null;
+  /** The answer to removing the settings of a channel; null means the device does it. */
+  reset: Response | null;
+  /** While set, removing the settings waits for it before it answers. */
+  resetGate: Promise<void> | null;
   /** While set, a test waits for it before it answers. */
   testGate: Promise<void> | null;
   /** While set, a save of the general settings waits for it before it answers. */
@@ -42,7 +48,10 @@ export function backendWith(change?: (backend: Backend) => void): Backend {
     test: null,
     chats: null,
     general: null,
+    generalOnce: null,
     discard: null,
+    reset: null,
+    resetGate: null,
     testGate: null,
     saveGate: null,
     settingsGate: null,
@@ -90,6 +99,23 @@ function applySave(state: Body, input: Body): Body {
   return channel;
 }
 
+/** What a change of the kinds does on the device: only what it names changes. */
+function applyKinds(state: Body, change: Body): void {
+  for (const [id, part] of Object.entries(change)) {
+    const {plugins, ...values} = part as Body;
+
+    Object.assign(state.kinds[id], values);
+
+    for (const [plugin, on] of Object.entries((plugins ?? {}) as Record<string, boolean>)) {
+      const known = (state.noticePlugins as Body[]).find((item) => item.id === plugin);
+
+      if (known !== undefined) {
+        known.on = on;
+      }
+    }
+  }
+}
+
 export interface Mounted {
   host: HTMLElement;
   backend: TestBackend;
@@ -121,19 +147,35 @@ export function mountPage(state: Backend): Mounted {
     'settings': async (call) => {
       await state.settingsGate;
 
+      if (state.generalOnce !== null) {
+        const once = state.generalOnce;
+
+        state.generalOnce = null;
+
+        return once;
+      }
+
       if (state.general !== null) {
         return state.general;
       }
 
-      state.state = {...state.state, ...(call.options.body as Body)};
+      const {kinds, ...general} = call.options.body as Body;
+
+      state.state = {...state.state, ...general};
+
+      if (kinds !== undefined) {
+        applyKinds(state.state, kinds as Body);
+      }
 
       return state.state;
     },
     'channel-save': async (call) => {
       await state.saveGate;
 
-      if (state.save !== null) {
-        return state.save;
+      const refusal = typeof state.save === 'function' ? state.save(call.options.body as Body) : state.save;
+
+      if (refusal !== null) {
+        return refusal;
       }
 
       return applySave(state.state, call.options.body as Body);
@@ -155,6 +197,20 @@ export function mountPage(state: Backend): Mounted {
       delete channel.nextTryAt;
 
       return channel;
+    },
+    'channel-reset': async (call) => {
+      await state.resetGate;
+
+      if (state.reset !== null) {
+        return state.reset;
+      }
+
+      const id = (call.options.body as Body).id as string;
+      const clean = golden('state-empty').channels[id] as Body;
+
+      state.state.channels[id] = clean;
+
+      return clean;
     },
     'telegram-chats': () => state.chats ?? json({ok: true, chats: []}),
   });

@@ -5,7 +5,13 @@ import {
   type Chat,
   type ChatSearch,
   type Diagnostics,
+  KIND_IDS,
+  type KindId,
+  type Kinds,
   type LastError,
+  NOTICE_LEVELS,
+  type NoticeLevel,
+  type NoticePlugin,
   type SendResult,
   type Snapshot,
 } from './api';
@@ -101,6 +107,36 @@ export const decodeChannel = (value: unknown, id: keyof typeof CHANNELS): Channe
   };
 };
 
+export const decodeKinds = (value: unknown): Kinds => {
+  const raw = record(value, 'kinds');
+  const on = (id: KindId): boolean => flag(record(raw[id], `kinds.${id}`).on, `kinds.${id}.on`);
+  const notices = record(raw.notices, 'kinds.notices');
+  const clients = record(raw.clients, 'kinds.clients');
+  const level = notices.level as NoticeLevel;
+
+  if (!NOTICE_LEVELS.includes(level)) {
+    throw new AnswerError('kinds.notices.level');
+  }
+
+  const kinds = Object.fromEntries(KIND_IDS.map((id) => [id, {on: on(id)}])) as unknown as Kinds;
+
+  return {
+    ...kinds,
+    notices: {on: on('notices'), level},
+    clients: {on: on('clients'), random: flag(clients.random, 'kinds.clients.random')},
+  };
+};
+
+const decodePlugin = (value: unknown): NoticePlugin => {
+  const raw = record(value, 'noticePlugin');
+
+  return {
+    id: text(raw.id, 'noticePlugin.id'),
+    label: text(raw.label, 'noticePlugin.label'),
+    on: flag(raw.on, 'noticePlugin.on'),
+  };
+};
+
 export const decodeSnapshot = (body: unknown): Snapshot => {
   const raw = record(body, 'state');
   const channels = record(raw.channels, 'channels');
@@ -118,7 +154,8 @@ export const decodeSnapshot = (body: unknown): Snapshot => {
 
   return {
     language,
-    restartNotice: flag(raw.restartNotice, 'restartNotice'),
+    kinds: decodeKinds(raw.kinds),
+    noticePlugins: (Array.isArray(raw.noticePlugins) ? raw.noticePlugins : []).map(decodePlugin),
     wget: text(raw.wget, 'wget'),
     now: whole(raw.now, 'now'),
     channels: {telegram, ntfy, webhook},
@@ -133,7 +170,7 @@ export const decodeDiagnostics = (body: unknown): Diagnostics => {
     counters[name] = typeof value === 'number' ? value : null;
   }
 
-  return {wget: text(raw.wget, 'wget'), counters};
+  return {wget: text(raw.wget, 'wget'), bus: text(raw.bus, 'bus'), counters};
 };
 
 /** A failed call as the backend words it; anything else becomes `unavailable`. */

@@ -7,6 +7,7 @@
 -- that waits. Storage is written outside the guard, from what the settlement marked as changed.
 local mndw = require("mndw")
 local channels = require("channels")
+local intake = require("intake")
 local messages = require("messages")
 local queue = require("queue")
 local store = require("store")
@@ -34,7 +35,7 @@ local wget = "none"
 local runtime = {}
 
 for _, kind in ipairs(channels.ORDER) do
-  runtime[kind] = {fails = 0, certificate_fails = 0, next_at = 0, stopped = nil, sent = {}, generation = 0}
+  runtime[kind] = {fails = 0, certificate_fails = 0, next_at = 0, stopped = nil, sent = {}, generation = 0, epoch = 0}
 end
 
 M.runtime = runtime
@@ -54,6 +55,33 @@ function M.reset(kind)
   state.next_at = 0
   state.stopped = nil
   wake:notify()
+end
+
+-- The settings of a channel were removed: its pause, its stop and its record of what it sent go, and so does the
+-- meaning of every call that was asked for before this (`epoch`): its answer is dropped without a trace, so a message
+-- that was on its way cannot come back into the queue or write a success into the clean state. Returns what puts all
+-- of it back, for a removal that could not be written.
+function M.forget(kind)
+  local state = runtime[kind]
+  local was = {
+    fails = state.fails,
+    certificate_fails = state.certificate_fails,
+    next_at = state.next_at,
+    stopped = state.stopped,
+    sent = state.sent,
+    generation = state.generation,
+    epoch = state.epoch,
+  }
+
+  M.reset(kind)
+  state.sent = {}
+  state.epoch = was.epoch + 1
+
+  return function()
+    for name, value in pairs(was) do
+      state[name] = value
+    end
+  end
 end
 
 -- Runs a step that only computes. Returns true and what it returned, or false after logging why it failed (the
@@ -155,6 +183,8 @@ local function enabled(kind)
   return store.settings.channels[kind].enabled and store.configured(kind)
 end
 
+M.enabled = enabled
+
 -- The test button: one message right away, outside the queue and its limits.
 local function plan_test(job)
   if not store.configured(job.channel) then
@@ -163,13 +193,23 @@ local function plan_test(job)
 
   local message = {text = messages.test(store.settings.language, device), at = mndw.time()}
 
-  return {request = request_for(job.channel, message), generation = runtime[job.channel].generation}
+  return {
+    request = request_for(job.channel, message),
+    generation = runtime[job.channel].generation,
+    epoch = runtime[job.channel].epoch,
+  }
 end
 
 local function settle_test(job, run, plan)
   local kind = job.channel
   local outcome = channels.interpret(kind, run)
   local state = runtime[kind]
+
+  -- The settings of the channel were removed while the call waited: the person is told how it went, and the clean
+  -- state keeps no trace of it.
+  if plan.epoch ~= state.epoch then
+    return outcome.ok and {ok = true} or {ok = false, code = outcome.code, http = run.http}
+  end
 
   store.state.counters.tests = store.state.counters.tests + 1
   store.mark("state")
@@ -253,6 +293,20 @@ function M.ask(job)
   return job.result
 end
 
+-- The network is back (a return of the connection, or of the internet, was seen): a channel that waits for its next try
+-- after a failure for want of it tries now, and does not wait out the pause of a long outage.
+function M.network_back()
+  for _, kind in ipairs(channels.ORDER) do
+    local last = store.state.channels[kind].lastError
+
+    if last ~= nil and last.code == "no-network" and runtime[kind].stopped == nil then
+      runtime[kind].next_at = 0
+    end
+  end
+
+  wake:notify()
+end
+
 -- The messages of one channel with the old ones dropped; says whether one can be sent now, or how long to wait.
 local function due(kind, wall, mono)
   local items = store.queue[kind]
@@ -278,6 +332,11 @@ local function due(kind, wall, mono)
   end
 
   local wait = math.max(state.next_at - mono, queue.rate_wait(state.sent, mono))
+
+  -- A loss that is ended by a return still in its bundle is not told yet: the bundle closes, and the two are one.
+  if queue.holds(items, intake.waiting()) then
+    wait = math.max(wait, intake.due(mono) or 0, 0.1)
+  end
 
   if wait > 0 then
     return nil, wait
@@ -318,6 +377,10 @@ local function plan_send(kind)
     return timebase.age(item, wall, mono)
   end
 
+  if queue.join_breaks(items, wall) then
+    store.mark("queue")
+  end
+
   if queue.summarizes(items) then
     for index, item in ipairs(items) do
       taken[index] = item
@@ -327,18 +390,24 @@ local function plan_send(kind)
   else
     taken[1] = items[1]
     message = {
-      text = messages.text_of(store.settings.language, device, items[1], age_of(items[1])),
+      text = messages.text_of(store.settings.language, device, items[1], age_of),
       at = timebase.wall_of(items[1], wall, mono),
     }
   end
 
-  return {taken = taken, request = request_for(kind, message), generation = runtime[kind].generation}
+  return {
+    taken = taken,
+    -- The table the message was taken from. A removal that fails puts this same table back, so a message that arrived
+    -- meanwhile is taken out of it by name and does not go a second time.
+    items = items,
+    request = request_for(kind, message),
+    generation = runtime[kind].generation,
+    epoch = runtime[kind].epoch,
+  }
 end
 
 -- What was sent leaves the queue, found by identity: the queue may have changed while the call waited.
-local function remove_taken(kind, taken)
-  local items = store.queue[kind]
-
+local function remove_taken(items, taken)
   for _, item in ipairs(taken) do
     for index = 1, #items do
       if items[index] == item then
@@ -357,6 +426,20 @@ local function settle_send(kind, plan, run)
   local outcome = channels.interpret(kind, run)
   local mono = mndw.now()
 
+  -- The settings of the channel were removed while the call waited: whatever the answer is, it belongs to settings that
+  -- are gone. The message was taken from a queue that was emptied, so it does not come back, and nothing is noted.
+  if plan.epoch ~= state.epoch then
+    mndw.log(string.format("%s: an answer to settings that were removed was ignored", kind))
+
+    -- The queue it came from is gone, or comes back if the removal fails: in the second case the message that arrived
+    -- must not wait there to be sent again.
+    if outcome.ok then
+      remove_taken(plan.items, plan.taken)
+    end
+
+    return
+  end
+
   -- The settings were saved while the call waited: a failure is about the old ones. The channel is left as the save
   -- made it (ready to try at once), and the message waits for the new settings.
   if not outcome.ok and plan.generation ~= state.generation then
@@ -366,7 +449,7 @@ local function settle_send(kind, plan, run)
   end
 
   if outcome.ok or outcome.action == "drop" then
-    remove_taken(kind, plan.taken)
+    remove_taken(store.queue[kind], plan.taken)
 
     if #plan.taken > 1 then
       store.state.counters.summaries = store.state.counters.summaries + 1
@@ -418,14 +501,14 @@ local function send_next(kind)
 
     -- The server took the message, so it must not go again every minute because the plugin failed to note it.
     if run.exit == 0 then
-      try("keeping a sent message out of the queue", remove_taken, kind, plan.taken)
+      try("keeping a sent message out of the queue", remove_taken, store.queue[kind], plan.taken)
     end
   end
 
   store.flush()
 end
 
--- Puts a message in a channel's queue: a text, or a kind that is worded when it is sent.
+-- Puts a message in a channel's queue: a text, or lines of events that are worded when it is sent.
 function M.enqueue(kind, item)
   local lost = queue.push(store.queue[kind], item)
 
@@ -439,12 +522,14 @@ function M.enqueue(kind, item)
   wake:notify()
 end
 
--- The facts notify.sh prints: seconds since boot, the id of this boot, the device's name, which wget is there.
+-- The facts notify.sh prints: the device's name and which wget is there.
 local function read_facts()
-  local result = mndw.process.capture({path = "./notify.sh", args = {"facts"}, timeout = 10})
+  local result, problem = mndw.process.capture({path = "./notify.sh", args = {"facts"}, timeout = 10})
   local facts = {}
 
   if result == nil or result.code ~= 0 then
+    mndw.log("facts: notify.sh facts failed, code " .. tostring(result and result.code) .. " " .. tostring(problem))
+
     return facts
   end
 
@@ -452,45 +537,9 @@ local function read_facts()
     facts[key] = value
   end
 
+  mndw.log("facts: read")
+
   return facts
-end
-
--- One notice per boot of the device. The boot is known by its id, which a change of the clock cannot move; a plugin
--- that starts again inside the same boot finds it announced.
-local function announce_restart(facts)
-  local uptime = tonumber(facts.uptime)
-  local boot = (facts.boot ~= nil and facts.boot ~= "") and facts.boot or nil
-
-  if not store.settings.restartNotice then
-    mndw.log("restart: not announced, the switch is off")
-
-    return
-  elseif uptime == nil or uptime >= 600 then
-    mndw.log("restart: not announced, the device has been up a while")
-
-    return
-  elseif boot ~= nil and store.state.bootId == boot then
-    mndw.log("restart: this boot was announced already")
-
-    return
-  end
-
-  store.state.bootId = boot
-  store.mark("state")
-
-  local count = 0
-
-  for _, kind in ipairs(channels.ORDER) do
-    if enabled(kind) then
-      local stamp = timebase.stamp(mndw.time(), mndw.now())
-
-      -- `up` of a restart notice is how long the device had been up when it was queued; the stamp's own `up` is the same.
-      M.enqueue(kind, {kind = "restarted", at = stamp.at, boot = stamp.boot, up = math.floor(uptime)})
-      count = count + 1
-    end
-  end
-
-  mndw.log(string.format("restart: announced to %d channels", count))
 end
 
 local function pick_job()
@@ -510,9 +559,6 @@ function M.run()
 
   device = (facts.hostname ~= nil and facts.hostname ~= "") and facts.hostname or device
   wget = facts.wget or "none"
-  timebase.start(facts.boot, tonumber(facts.uptime), mndw.now())
-  try("restart notice", announce_restart, facts)
-  store.flush()
 
   while true do
     local job = pick_job()
