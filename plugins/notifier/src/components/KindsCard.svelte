@@ -336,6 +336,60 @@ mndw-switch.has-hint {
   margin-inline-start: var(--text-start);
 }
 
+/* On a narrow screen the text comes first and the switch stands at the end of the row, as on a phone's own settings.
+   This relies on how the kit draws mndw-switch (checked with the kit of 0.9): a flex row with the track before the label
+   and a gap between them. `row-reverse` turns that around, and the row is the tap area, so the whole row can be pressed.
+   The window decides, not the card, so that every form of mndw changes at the same width. */
+@media (max-width: 30rem) {
+  .kind {
+    /* The room of the switch at the end of the row. A hint ends before it, so no text stands under a switch. */
+    --switch-room: calc(var(--mndw-switch-w) + var(--mndw-space-2));
+  }
+
+  /* The group starts at the left edge of the text, which is now the left edge of the row. */
+  .kind > .mndw-subfields {
+    margin-inline-start: 0;
+  }
+
+  mndw-switch {
+    display: flex;
+    flex-direction: row-reverse;
+    justify-content: space-between;
+
+    /* The switch stands level with the first line of its text, also when the text takes more lines. */
+    align-items: flex-start;
+    overflow-wrap: anywhere;
+  }
+
+  /* The middle of the first line and the middle of the switch are the same point: whichever of the two is lower gets
+     the difference as room above it. */
+  mndw-switch::part(label) {
+    display: block;
+    padding-block-start: max(0px, calc((var(--mndw-switch-h) - 1lh) / 2));
+  }
+
+  mndw-switch::part(track) {
+    margin-block-start: max(0px, calc((1lh - var(--mndw-switch-h)) / 2));
+  }
+
+  /* The row keeps its height for a finger; the switch is centered in it (a mouse needs no such room). */
+  mndw-switch:not(.has-hint) {
+    box-sizing: border-box;
+    padding-block: max(0px, calc((var(--mndw-target-min) - var(--mndw-switch-h)) / 2));
+  }
+
+  .under-switch {
+    margin-inline: 0 var(--switch-room);
+    overflow-wrap: anywhere;
+  }
+
+  /* A column that may be narrower than the longest word, so a long word at a large text size breaks inside the card. */
+  .pair,
+  .plugins {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .level {
   max-width: 20rem;
 }
