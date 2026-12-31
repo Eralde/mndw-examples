@@ -80,31 +80,36 @@ async function save(event: SubmitEvent): Promise<void> {
     </mndw-select>
   </mndw-field>
   {#if draft.serverId === CUSTOM_SERVER_ID}
-    <mndw-field
-      label={t('settings.host')}
-      error={errors.customHost ? errorKey('customHost') : ''}
+    <fieldset
+      class="mndw-subfields"
+      aria-label={t('settings.server')}
     >
-      <mndw-input
-        name="customHost"
-        autocomplete="url"
-        value={draft.customHost}
-        oninput={updateInput}
-      ></mndw-input>
-    </mndw-field>
-    <mndw-field
-      label={t('settings.port')}
-      error={errors.customPort ? errorKey('customPort') : ''}
-    >
-      <mndw-input
-        name="customPort"
-        type="number"
-        min="1"
-        max="65535"
-        step="1"
-        value={String(draft.customPort)}
-        oninput={updateInput}
-      ></mndw-input>
-    </mndw-field>
+      <mndw-field
+        label={t('settings.host')}
+        error={errors.customHost ? errorKey('customHost') : ''}
+      >
+        <mndw-input
+          name="customHost"
+          autocomplete="url"
+          value={draft.customHost}
+          oninput={updateInput}
+        ></mndw-input>
+      </mndw-field>
+      <mndw-field
+        label={t('settings.port')}
+        error={errors.customPort ? errorKey('customPort') : ''}
+      >
+        <mndw-input
+          name="customPort"
+          type="number"
+          min="1"
+          max="65535"
+          step="1"
+          value={String(draft.customPort)}
+          oninput={updateInput}
+        ></mndw-input>
+      </mndw-field>
+    </fieldset>
   {/if}
   <mndw-field
     label={t('settings.duration')}

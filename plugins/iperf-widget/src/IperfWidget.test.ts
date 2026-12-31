@@ -777,6 +777,13 @@ describe('IperfWidget', () => {
     expect(dialog.querySelectorAll('input, select, button')).toHaveLength(0);
     expect(dialog.querySelectorAll('mndw-field')).toHaveLength(5);
 
+    const group = dialog.querySelector('fieldset.mndw-subfields');
+
+    expect(group?.getAttribute('aria-label')).toBe('Server');
+    expect(group?.querySelectorAll('mndw-field')).toHaveLength(2);
+    expect(group?.querySelector('[name="customHost"]')).not.toBeNull();
+    expect(group?.querySelector('[name="customPort"]')).not.toBeNull();
+
     const actions = dialog.querySelectorAll('.actions mndw-button');
 
     expect(actions).toHaveLength(2);
